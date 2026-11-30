@@ -16,6 +16,9 @@ let isQuitting = false;
 let layoutStore;
 let adjustment;
 let clientAuth;
+let decorationToPlace = null;
+let farmEditing = false;
+if (process.platform === 'win32') app.setAppUserModelId('com.tinydays.desktop');
 const devURL = !app.isPackaged && process.env.VITE_DEV_SERVER_URL;
 const webPreferences = {
   preload: path.join(__dirname, 'preload.cjs'),
@@ -54,7 +57,7 @@ function endAdjustment() {
   clearInterval(adjustment.timer);
   adjustment = null;
   const saved = saveFarmLayout();
-  if (farm && !farm.isDestroyed()) farm.setIgnoreMouseEvents(true, { forward: true });
+  if (farm && !farm.isDestroyed()) farm.setIgnoreMouseEvents(!farmEditing, { forward: true });
   return saved;
 }
 
@@ -79,7 +82,7 @@ function hideFarm() { endAdjustment(); farm?.hide(); }
 
 function openDashboard() {
   if (dashboard && !dashboard.isDestroyed()) { dashboard.show(); dashboard.focus(); return; }
-  dashboard = new BrowserWindow({ width: 1120, height: 760, minWidth: 760, minHeight: 600, backgroundColor: '#f5f3eb', title: 'Tiny Days', autoHideMenuBar: true, webPreferences });
+  dashboard = new BrowserWindow({ width: 1120, height: 760, resizable: false, maximizable: false, fullscreenable: false, backgroundColor: '#f5f3eb', title: 'Tiny Days', icon: path.join(__dirname, 'assets/app.ico'), autoHideMenuBar: true, webPreferences });
   loadView(dashboard, 'dashboard');
   dashboard.on('close', (event) => {
     if (!isQuitting && tray && !tray.isDestroyed()) { event.preventDefault(); dashboard.hide(); }
@@ -90,14 +93,19 @@ function openDashboard() {
 async function openFarm() {
   try { const profile = await clientAuth.state(); if (!profile.authenticated || !profile.farmName) { openDashboard(); return false; } }
   catch { openDashboard(); return false; }
-  if (farm && !farm.isDestroyed()) { farm.showInactive(); return; }
+  if (farm && !farm.isDestroyed()) {
+    farm.showInactive();
+    farm.webContents.send('farm:floor-changed');
+    farm.webContents.send('farm:decorations-changed');
+    return;
+  }
   displayId = screen.getDisplayMatching(dashboard?.getBounds() || screen.getPrimaryDisplay().bounds).id;
   farm = new BrowserWindow({ ...farmBounds(), frame: false, transparent: true, resizable: false, hasShadow: false, alwaysOnTop: true, skipTaskbar: true, show: false, webPreferences: { ...webPreferences, backgroundThrottling: false } });
   farm.setIgnoreMouseEvents(true, { forward: true });
   loadView(farm, 'farm');
   farm.once('ready-to-show', () => farm?.showInactive());
   farm.on('blur', endAdjustment);
-  farm.on('closed', () => { if (adjustment) clearInterval(adjustment.timer); adjustment = null; farm = null; });
+  farm.on('closed', () => { if (adjustment) clearInterval(adjustment.timer); adjustment = null; farm = null; farmEditing = false; decorationToPlace = null; });
 }
 
 function trusted(event, expected) {
@@ -116,15 +124,42 @@ else {
       return net.fetch(pathToFileURL(file).toString());
     });
     layoutStore = createLayoutStore(app.getPath('userData'));
-    clientAuth = await createClientAuth({ directory: app.getPath('userData'), safeStorage, openExternal: url => shell.openExternal(url), onProfile: profile => { if (!profile.authenticated || !profile.farmName) hideFarm(); } });
+    clientAuth = await createClientAuth({ directory: app.getPath('userData'), safeStorage, openExternal: url => shell.openExternal(url), onProfile: profile => { if (!profile.authenticated || !profile.farmName) { hideFarm(); decorationToPlace=null; farmEditing=false; if(farm && !farm.isDestroyed()) farm.close(); } } });
     const sessionCheck = setInterval(() => { if (farm?.isVisible()) clientAuth.state().catch(() => {}); }, 60000);
     app.once('before-quit', () => clearInterval(sessionCheck));
     Menu.setApplicationMenu(null);
     tray = createSystemTray({ openDashboard, openFarm, hideFarm, quit: () => app.quit() });
     ipcMain.handle('auth:request', async (event, operation, payload) => {
-      if (!trusted(event, dashboard)) return { ok: false, message: '허용되지 않은 요청입니다.' };
-      try { return { ok: true, data: await clientAuth.handle(operation, payload || {}) }; }
+      if (!trusted(event, dashboard) && !(['floor','tiles','decorations','decoration-image','place-decoration','move-decoration','remove-decoration'].includes(operation) && trusted(event, farm))) return { ok: false, message: '허용되지 않은 요청입니다.' };
+      try {
+        const data = await clientAuth.handle(operation, payload || {});
+        if (operation === 'equip-tile' && farm && !farm.isDestroyed()) farm.webContents.send('farm:floor-changed');
+        if (['place-decoration','move-decoration','remove-decoration'].includes(operation)) {
+          if (farm && !farm.isDestroyed()) farm.webContents.send('farm:decorations-changed');
+          if (dashboard && !dashboard.isDestroyed()) dashboard.webContents.send('inventory:changed');
+        }
+        if (operation === 'logout') { decorationToPlace=null; farmEditing=false; if(farm && !farm.isDestroyed()) farm.close(); }
+        return { ok: true, data };
+      }
       catch (error) { return { ok: false, status: Number(error.status) || 0, message: error.message || '요청에 실패했습니다.' }; }
+    });
+    ipcMain.handle('farm:place-decoration', async (event, id) => {
+      if (!trusted(event,dashboard) || typeof id!=='string' || !/^[a-f0-9-]{36}$/i.test(id)) return false;
+      const state=await clientAuth.handle('decorations');
+      const item=state.items.find(item=>item.id===id && item.active && item.hasImage && BigInt(item.available)>0n);
+      if(!item) return false;
+      if(await openFarm()===false || !farm || farm.isDestroyed()) return false;
+      decorationToPlace=id;
+      farm.webContents.send('farm:decoration-placement');
+      farm.show(); farm.focus();
+      return true;
+    });
+    ipcMain.handle('farm:pending-decoration', event => trusted(event,farm) ? decorationToPlace : null);
+    ipcMain.handle('farm:finish-decoration', event => { if(trusted(event,farm)) decorationToPlace=null; });
+    ipcMain.on('farm:editing', (event, editing) => {
+      if(!trusted(event,farm) || typeof editing!=='boolean') return;
+      farmEditing=editing;
+      if(!adjustment) farm.setIgnoreMouseEvents(!editing,{forward:true});
     });
     ipcMain.handle('farm:name', event => trusted(event, farm) ? clientAuth.getProfile().farmName || '작은 농장' : '');
     ipcMain.handle('app:quit', (event) => { if (trusted(event, dashboard) || trusted(event, farm)) app.quit(); });
@@ -139,7 +174,7 @@ else {
     ipcMain.handle('farm:open', (event) => { if (trusted(event, dashboard)) return openFarm(); });
     ipcMain.handle('farm:hide', (event) => { if (trusted(event, dashboard) || trusted(event, farm)) { hideFarm(); } });
     ipcMain.handle('dashboard:open', (event) => { if (trusted(event, farm)) openDashboard(); });
-    ipcMain.on('farm:click-through', (event, ignore) => { if (trusted(event, farm) && typeof ignore === 'boolean' && !(adjustment && ignore)) farm.setIgnoreMouseEvents(ignore, { forward: true }); });
+    ipcMain.on('farm:click-through', (event, ignore) => { if (trusted(event, farm) && typeof ignore === 'boolean' && !((adjustment || farmEditing) && ignore)) farm.setIgnoreMouseEvents(ignore, { forward: true }); });
     const reposition = () => { endAdjustment(); if (farm && !farm.isDestroyed()) farm.setBounds(farmBounds()); };
     screen.on('display-metrics-changed', reposition);
     screen.on('display-removed', reposition);

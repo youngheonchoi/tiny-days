@@ -18,6 +18,7 @@ test('native login keeps proof/token out of renderer results and restores encryp
   if(route.endsWith('/exchange')){assert.equal(createHash('sha256').update(body.verifier).digest('hex'),challenge);return result({pending:false,token});}
   assert.equal(options.headers.Authorization,'Bearer '+token);
   if(revoked)return result({},401);
+  if(route.endsWith('/floor'))return result({name:'바닥선',imageDataUrl:'data:image/png;base64,dGVzdA=='});
   if(route.endsWith('/farm')){profile={...profile,farmName:body.name};return result(profile);}
   if(route.endsWith('/logout'))return result(null,204);
   return result(profile);
@@ -32,6 +33,7 @@ test('native login keeps proof/token out of renderer results and restores encryp
   await auth.handle('farm-name',{name:'쿼카 농장'});
   const restored=await createClientAuth({directory,safeStorage,request,openExternal:async()=>{}});
   assert.equal((await restored.handle('state')).farmName,'쿼카 농장');
+  assert.deepEqual(await restored.handle('floor'),{name:'바닥선',imageDataUrl:'data:image/png;base64,dGVzdA=='});
   revoked=true;assert.deepEqual(await restored.handle('state'),{authenticated:false});
   assert.equal(fs.existsSync(path.join(directory,'client-session.enc')),false);
  }finally{fs.rmSync(directory,{recursive:true,force:true});}
@@ -48,4 +50,48 @@ test('native client rejects remote HTTP and invalid API URL paths',async()=>{
  const args={directory:os.tmpdir(),safeStorage,openExternal:async()=>{}};
  await assert.rejects(createClientAuth({...args,baseURL:'http://example.com/api/client'}));
  await assert.rejects(createClientAuth({...args,baseURL:'https://example.com/arbitrary'}));
+});
+
+test('decoration routes validate identifiers, positions and versions before sending mutations',async()=>{
+ const directory=fs.mkdtempSync(path.join(os.tmpdir(),'tiny-days-decoration-auth-'));
+ const item='22222222-2222-4222-8222-222222222222';
+ const calls=[];
+ try {
+  const auth=await createClientAuth({directory,safeStorage,openExternal:async()=>{},request:async(url,options)=>{
+   calls.push({route:new URL(url).pathname,method:options.method,body:options.body?JSON.parse(options.body):undefined});
+   return result({placements:[],items:[]});
+  }});
+  await auth.handle('decorations');
+  await auth.handle('decoration-image',{id:item});
+  await auth.handle('place-decoration',{id:attemptId,itemId:item,position:'0.25'});
+  await auth.handle('move-decoration',{id:attemptId,position:'0.75',version:'0'});
+  await auth.handle('remove-decoration',{id:attemptId,version:'1'});
+  await auth.handle('inventory-image',{id:item});
+  await auth.handle('shelter-animals');
+  await auth.handle('shelter-animal-image',{id:item});
+  await auth.handle('owned-animals');
+  await auth.handle('owned-animal-image',{id:item});
+  await auth.handle('adopt-animal',{id:item});
+  assert.equal(calls[0].route,'/api/client/farm/decorations');
+  assert.equal(calls[1].route,'/api/client/farm/decorations/items/'+item+'/image');
+  assert.deepEqual(calls[2].body,{id:attemptId,itemId:item,position:0.25});
+  assert.deepEqual(calls[3].body,{position:0.75,version:0});
+  assert.deepEqual(calls[4].body,{version:1});
+  assert.equal(calls[5].route,'/api/client/farm/inventory/'+item+'/image');
+  assert.equal(calls[6].route,'/api/client/shelter/animals');
+  assert.equal(calls[7].route,'/api/client/shelter/animals/'+item+'/image');
+  assert.equal(calls[8].route,'/api/client/farm/animals');
+  assert.equal(calls[9].route,'/api/client/farm/animals/'+item+'/image');
+  assert.equal(calls[10].route,'/api/client/shelter/animals/'+item+'/adopt');
+  assert.equal(calls[10].method,'POST');
+  assert.deepEqual(calls[10].body,{});
+  for(const payload of [{id:'../floor',itemId:item,position:'0.5'},{id:attemptId,itemId:item,position:''},{id:attemptId,itemId:item,position:'NaN'},{id:attemptId,itemId:item,position:'2'}])
+   await assert.rejects(auth.handle('place-decoration',payload));
+  await assert.rejects(auth.handle('remove-decoration',{id:attemptId,version:'-1'}));
+  await assert.rejects(auth.handle('inventory-image',{id:'../floor'}));
+  await assert.rejects(auth.handle('shelter-animal-image',{id:'../animals'}));
+  await assert.rejects(auth.handle('owned-animal-image',{id:'../animals'}));
+  await assert.rejects(auth.handle('adopt-animal',{id:'../animals'}));
+  assert.equal(calls.length,11);
+ } finally { fs.rmSync(directory,{recursive:true,force:true}); }
 });

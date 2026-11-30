@@ -62,9 +62,41 @@ async function createClientAuth({directory, safeStorage, openExternal, onProfile
       if(typeof result.token!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(result.token))throw new Error('로그인 결과를 확인하지 못했어요.');
       token=result.token;pending=null;await persist();return {pending:false,profile:await state()};
     }
+    const decorationOperations = ['decorations','decoration-image','inventory-image','place-decoration','move-decoration','remove-decoration'];
+    if(decorationOperations.includes(operation)) {
+      const uuid = value => typeof value === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(value);
+      if(operation==='decorations') return api('farm/decorations',undefined,true);
+      if(!uuid(payload.id)) throw new Error('Invalid decoration ID');
+      if(operation==='inventory-image') return api('farm/inventory/'+payload.id+'/image',undefined,true);
+      if(operation==='decoration-image') return api('farm/decorations/items/'+payload.id+'/image',undefined,true);
+      if(operation==='place-decoration' || operation==='move-decoration') {
+        if(typeof payload.position!=='string' || !payload.position.trim() || !Number.isFinite(Number(payload.position)) || Number(payload.position)<0 || Number(payload.position)>1) throw new Error('Invalid position');
+      }
+      if(operation==='place-decoration') {
+        if(!uuid(payload.itemId)) throw new Error('Invalid item ID');
+        return api('farm/decorations',{id:payload.id,itemId:payload.itemId,position:Number(payload.position)},true);
+      }
+      if(typeof payload.version!=='string' || !/^\d+$/.test(payload.version) || !Number.isSafeInteger(Number(payload.version))) throw new Error('Invalid placement version');
+      if(operation==='move-decoration') return api('farm/decorations/'+payload.id+'/move',{position:Number(payload.position),version:Number(payload.version)},true);
+      return api('farm/decorations/'+payload.id+'/remove',{version:Number(payload.version)},true);
+    }
+    if(operation==='shelter-animals') return api('shelter/animals',undefined,true);
+    if(operation==='owned-animals') return api('farm/animals',undefined,true);
+    if(['shelter-animal-image','owned-animal-image','adopt-animal'].includes(operation)) {
+      if(typeof payload.id!=='string' || !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(payload.id)) throw new Error('Invalid animal ID');
+      if(operation==='owned-animal-image') return api('farm/animals/'+payload.id+'/image',undefined,true);
+      if(operation==='adopt-animal') return api('shelter/animals/'+payload.id+'/adopt',{},true);
+      return api('shelter/animals/'+payload.id+'/image',undefined,true);
+    }
+    if(operation==='floor')return api('floor',undefined,true);
+    if(operation==='tiles')return api('farm/tiles',undefined,true);
+    if(operation==='equip-tile'){
+      if(typeof payload.id!=='string'||!/^[a-f0-9-]{36}$/.test(payload.id))throw new Error('타일을 확인해주세요.');
+      return api('farm/tiles/'+payload.id+'/equip',{},true);
+    }
     if(operation==='cancel'){pending=null;return null;}
     if(operation==='farm-name') {
-      if(typeof payload.name!=='string'||!payload.name.trim()||payload.name.trim().length>20)throw new Error('농장 이름은 1~20자로 입력해주세요.');
+      if(typeof payload.name!=='string'||!payload.name.trim()||payload.name.trim().length>10)throw new Error('농장 이름은 1~10자로 입력해주세요.');
       return changed(await api('farm',{name:payload.name},true));
     }
     if(operation==='logout'){const previous=token;try{if(previous)await api('logout',{},true);}finally{await clear();}return null;}

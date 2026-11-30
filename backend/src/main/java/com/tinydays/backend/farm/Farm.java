@@ -8,8 +8,42 @@ public class Farm {
  @Id @Column(name="farm_id",nullable=false) private UUID id;
  @Column(name="member_id",nullable=false) private UUID memberId;
  @Column(nullable=false,length=20) private String name;
+ @Column(name="name_key",length=20) private String nameKey;
+ @Enumerated(EnumType.STRING)
+ @Column(nullable=false,length=16) private FarmGrade grade=FarmGrade.SEED;
+ @Column(nullable=false) private long points;
+ @Column(name="total_earned_points",nullable=false) private long totalEarnedPoints;
+ @Version @Column(nullable=false) private long version;
+ @Column(name="equipped_map_asset_id") private UUID equippedMapAssetId;
  @Column(name="reg_dtm",nullable=false) private Instant createdAt;
  protected Farm(){}
- public Farm(UUID memberId,String name){id=UUID.randomUUID();this.memberId=memberId;this.name=name;createdAt=Instant.now();}
+ public Farm(UUID memberId,String name){id=UUID.randomUUID();this.memberId=memberId;this.name=name;this.nameKey=name;createdAt=Instant.now();}
  public String getName(){return name;}
+ public FarmGrade getGrade(){return grade;}
+ public long getPoints(){return points;}
+ public long getTotalEarnedPoints(){return totalEarnedPoints;}
+ public long getVersion(){return version;}
+ public UUID getId(){return id;}
+ public UUID getEquippedMapAssetId(){return equippedMapAssetId;}
+ public void equipTile(UUID assetId){equippedMapAssetId=assetId;}
+ public void rename(String name){
+  String value=name.strip();
+  if(value.isEmpty()||value.length()>10||value.codePoints().anyMatch(Character::isISOControl))throw new IllegalArgumentException("농장 이름은 1~10자로 입력해주세요.");
+  if(!this.name.equals(value))this.nameKey=value;
+  this.name=value;
+ }
+
+ public void earnPoints(long amount){
+  if(amount<=0)throw new IllegalArgumentException("획득 포인트는 양수여야 합니다.");
+  long nextPoints=Math.addExact(points,amount);
+  long nextTotal=Math.addExact(totalEarnedPoints,amount);
+  var nextGrade=FarmGrade.forTotalPoints(nextTotal);
+  points=nextPoints;totalEarnedPoints=nextTotal;
+  if(nextGrade.ordinal()>grade.ordinal())grade=nextGrade;
+ }
+
+ public void spendPoints(long amount){
+  if(amount<=0||amount>points)throw new IllegalArgumentException("사용 포인트와 잔액을 확인해주세요.");
+  points-=amount;
+ }
 }

@@ -80,8 +80,35 @@ public class AnimalAdminController {
         redirect.addFlashAttribute("message", "에셋을 삭제했습니다.");
         return "redirect:/admin/animals/" + id + "#assets";
     }
+    @PostMapping("/{id}/spritesheet")
+    String uploadSheet(@PathVariable UUID id, @RequestParam Map<String,String> form,
+            @RequestParam(name="file",required=false) MultipartFile file,
+            @RequestParam(name="json",required=false) MultipartFile json, RedirectAttributes redirect) {
+        try {
+            service.uploadSheet(id,form,file,json);
+            redirect.addFlashAttribute("message","PNG와 JSON을 통합 시트로 저장했습니다. 같은 성장 단계의 통합 시트는 교체됩니다.");
+            return "redirect:/admin/animals/"+id+"#assets";
+        } catch(IllegalArgumentException | StorageException exception) { redirect.addFlashAttribute("sheetError",exception.getMessage()); }
+        catch(DataIntegrityViolationException | ObjectOptimisticLockingFailureException exception) {
+            redirect.addFlashAttribute("sheetError","다른 창에서 에셋이 변경되었습니다. 새로고침한 뒤 다시 등록해주세요.");
+        }
+        redirect.addFlashAttribute("sheetStage",form.getOrDefault("stage","1"));
+        return "redirect:/admin/animals/"+id+"#sheet-upload";
+    }
+
+    @GetMapping("/assets/{assetId}/json")
+    ResponseEntity<String> animationJson(@PathVariable UUID assetId) {
+        String json=service.getAsset(assetId).getAnimationJson();
+        if(json==null) throw new org.springframework.web.server.ResponseStatusException(HttpStatus.NOT_FOUND);
+        return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).cacheControl(CacheControl.noStore())
+            .header(HttpHeaders.CONTENT_DISPOSITION,ContentDisposition.attachment().filename("animal-spritesheet.json").build().toString()).body(json);
+    }
     @PostMapping("/{id}/delete") String deleteAnimal(@PathVariable UUID id, RedirectAttributes redirect) {
-        service.deleteAnimal(id);
+        try { service.deleteAnimal(id); }
+        catch(IllegalArgumentException | DataIntegrityViolationException exception) {
+            redirect.addFlashAttribute("error","사용자가 보유한 동물은 삭제할 수 없습니다. 사용 설정을 해제해주세요.");
+            return "redirect:/admin/animals/"+id;
+        }
         redirect.addFlashAttribute("message", "동물과 연결된 에셋을 삭제했습니다.");
         return "redirect:/admin/animals";
     }
@@ -93,7 +120,7 @@ public class AnimalAdminController {
     private String detailModel(UUID id, Model model) {
         model.addAttribute("animal", service.get(id));
         model.addAttribute("assets", service.listAssets(id));
-        model.addAttribute("actions", AnimalAction.values());
+        model.addAttribute("actions", Arrays.stream(AnimalAction.values()).filter(action->action!=AnimalAction.SHEET).toList());
         if (!model.containsAttribute("assetForm")) model.addAttribute("assetForm", Map.of("stage", "1", "action", "IDLE", "frameWidth", "64", "frameHeight", "64", "frameCount", "1", "fps", "6"));
         return "admin/animals/detail";
     }

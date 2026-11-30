@@ -6,4 +6,5 @@ import java.util.*;
 public interface AnimalAssetRepository extends JpaRepository<AnimalAsset, UUID> {
     List<AnimalAsset> findByAnimalIdOrderByGrowthStageAscActionAsc(UUID animalId);
     Optional<AnimalAsset> findByAnimalIdAndGrowthStageAndAction(UUID animalId, int stage, AnimalAction action);
+    List<AnimalAsset> findByAnimalIdIn(Collection<UUID> animalIds);
 }

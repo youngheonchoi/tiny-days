@@ -2,6 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import type { PointerEvent, KeyboardEvent } from 'react';
 import Phaser from 'phaser';
 import { FarmScene } from './FarmScene';
+import { auth } from '../api/auth';
+import FarmFloor from './FarmFloor';
+import FarmDecorations from './FarmDecorations';
+import type { FloorTile } from './FarmFloor';
 
 type AdjustMode = 'move' | 'left' | 'right';
 
@@ -10,6 +14,46 @@ export default function Farm() {
   const activePointer = useRef<number | null>(null);
   const [adjusting, setAdjusting] = useState(false);
   const [error, setError] = useState('');
+  const [floor, setFloor] = useState<FloorTile | null>(null);
+  const [floorError, setFloorError] = useState('');
+
+  useEffect(() => {
+    let disposed = false;
+    let running = false;
+    let refreshPending = false;
+    let retry: number | undefined;
+    async function refreshFloor() {
+      if (disposed || document.hidden) return;
+      if (running) { refreshPending = true; return; }
+      running = true;
+      window.clearTimeout(retry);
+      try {
+        const tile = await auth<FloorTile>('floor');
+        if (!disposed) {
+          setFloor(tile);
+          setFloorError('');
+        }
+      } catch {
+        if (!disposed) {
+          setFloorError('농장 바닥 이미지를 불러오지 못했어요. 잠시 후 다시 시도합니다.');
+          retry = window.setTimeout(() => { void refreshFloor(); }, 60000);
+        }
+      } finally {
+        running = false;
+        if (refreshPending) { refreshPending = false; void refreshFloor(); }
+      }
+    }
+    const onVisible = () => { void refreshFloor(); };
+    void refreshFloor();
+    document.addEventListener('visibilitychange', onVisible);
+    const unsubscribe = window.desktop?.onFloorChanged(onVisible);
+    return () => {
+      disposed = true;
+      window.clearTimeout(retry);
+      document.removeEventListener('visibilitychange', onVisible);
+      unsubscribe?.();
+    };
+  }, []);
 
   function enableControl() { window.desktop?.setClickThrough(false); }
   function leaveControl() { if (activePointer.current === null) window.desktop?.setClickThrough(true); }
@@ -81,12 +125,14 @@ export default function Farm() {
 
   return <div className="farm-shell" data-adjusting={adjusting}>
     <div className="game-host" ref={host} />
+    {floor?.imageDataUrl && <FarmFloor tile={floor} />}
+    <FarmDecorations floorHeight={floor?.imageDataUrl ? floor.frameHeight || 0 : 0} />
     {handle('left', '왼쪽 끝으로 농장 너비 조절', 'farm-resize farm-resize-left')}
     {handle('right', '오른쪽 끝으로 농장 너비 조절', 'farm-resize farm-resize-right')}
     {handle('move', '농장 좌우 이동', 'farm-move')}
     <div className="farm-toolbar" data-farm-control onPointerEnter={enableControl} onPointerLeave={leaveControl}>
       <button title="대시보드 열기 · 종료는 트레이 메뉴에서" aria-label="대시보드 열기" onClick={() => window.desktop?.openDashboard()}>메뉴</button>
     </div>
-    {error && <div className="farm-layout-error" role="status">{error}</div>}
+    {(error || floorError) && <div className="farm-layout-error" role="status">{error || floorError}</div>}
   </div>;
 }

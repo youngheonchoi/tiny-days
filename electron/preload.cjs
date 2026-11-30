@@ -8,6 +8,30 @@ contextBridge.exposeInMainWorld('desktop', {
   nudgeFarm: (mode, delta) => ipcRenderer.invoke('farm:nudge', mode, delta),
   openFarm: () => ipcRenderer.invoke('farm:open'),
   hideFarm: () => ipcRenderer.invoke('farm:hide'),
+  startDecorationPlacement: (id) => ipcRenderer.invoke('farm:place-decoration', id),
+  getPendingDecoration: () => ipcRenderer.invoke('farm:pending-decoration'),
+  finishDecorationPlacement: () => ipcRenderer.invoke('farm:finish-decoration'),
+  setFarmEditing: (editing) => ipcRenderer.send('farm:editing', Boolean(editing)),
+  onDecorationPlacement: (callback) => {
+    const listener = () => callback();
+    ipcRenderer.on('farm:decoration-placement', listener);
+    return () => ipcRenderer.removeListener('farm:decoration-placement', listener);
+  },
+  onDecorationsChanged: (callback) => {
+    const listener = () => callback();
+    ipcRenderer.on('farm:decorations-changed', listener);
+    return () => ipcRenderer.removeListener('farm:decorations-changed', listener);
+  },
+  onInventoryChanged: (callback) => {
+    const listener = () => callback();
+    ipcRenderer.on('inventory:changed', listener);
+    return () => ipcRenderer.removeListener('inventory:changed', listener);
+  },
+  onFloorChanged: (callback) => {
+    const listener = () => callback();
+    ipcRenderer.on('farm:floor-changed', listener);
+    return () => ipcRenderer.removeListener('farm:floor-changed', listener);
+  },
   openDashboard: () => ipcRenderer.invoke('dashboard:open'),
   setClickThrough: (ignore) => ipcRenderer.send('farm:click-through', Boolean(ignore)),
 });

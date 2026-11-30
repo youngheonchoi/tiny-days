@@ -37,6 +37,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 class AdminIntegrationTests {
+    @Test
+    void weatherIsPublicAndAccessibleFromDesktop() throws Exception {
+        mvc.perform(get("/api/client/weather").header("Origin", "tiny-days://app"))
+            .andExpect(status().isOk())
+            .andExpect(header().string("Access-Control-Allow-Origin", "tiny-days://app"))
+            .andExpect(jsonPath("$.mode").value("none"))
+            .andExpect(jsonPath("$.nextRefreshAt").exists());
+        mvc.perform(get("/api/client/me")).andExpect(status().isUnauthorized());
+    }
+
     private static final String LOGIN = "test-admin";
     private static final String PASSWORD = "Local-test-password-123!";
     @Autowired WorldAssetRepository worldAssets;
@@ -47,11 +57,17 @@ class AdminIntegrationTests {
     @Autowired ClientSessionRepository clientSessions;
     @Autowired MemberSocialRepository socials;
     @Autowired FarmRepository farms;
+    @Autowired FarmInventoryRepository tileInventory;
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
+    @Autowired DecorationService decorations;
+    @Autowired DecorationPlacementRepository decorationPlacements;
     @Autowired MockMvc mvc;
     @Autowired AdminAccountRepository admins;
     @Autowired AnimalRepository animals;
     @Autowired AnimalAssetRepository assets;
     @Autowired AnimalService service;
+    @Autowired AnimalShelterService shelter;
+    @Autowired FarmAnimalRepository ownedAnimals;
     @Autowired AdminAccountService adminService;
     @Autowired PasswordEncoder encoder;
     @MockitoBean AnimalAssetStorage storage;
@@ -61,6 +77,153 @@ class AdminIntegrationTests {
         worldAssets.deleteAll(); members.deleteAll();
         assets.deleteAll(); animals.deleteAll(); admins.deleteAll();
         admins.saveAndFlush(new AdminAccount(LOGIN, encoder.encode(PASSWORD), "테스트 관리자"));
+    }
+
+    @Test void sharedInventoryListsQuantitiesByCategoryAndRejectsEquippingDecorations() throws Exception {
+        UUID floor=defaultFloor();
+        UUID decoration=worldService.create("structures",Map.of("code","small_grass","name","작은 풀","description","농장에 놓을 수 있는 작은 풀입니다.","active","true"));
+        UUID member=clientAccounts.googleLogin(googleUser("shared-inventory","shared-inventory@example.com",true));
+        clientAccounts.createFarm(member,Map.of("name","장식농장"));
+        UUID farm=farms.findByMemberId(member).orElseThrow().getId();
+        tileInventory.saveAndFlush(new FarmInventoryItem(farm,decoration,"STRUCTURE",5));
+        var food=worldAssets.saveAndFlush(new WorldAsset("FOOD","food01","먹이","",true));
+        var toy=worldAssets.saveAndFlush(new WorldAsset("TOY","toy01","장난감","",true));
+        jdbc.update("INSERT INTO gm_food_item(item_id) VALUES (?)",food.getId());
+        jdbc.update("INSERT INTO gm_toy_item(item_id) VALUES (?)",toy.getId());
+        tileInventory.saveAndFlush(new FarmInventoryItem(farm,food.getId(),"FOOD",10));
+        tileInventory.saveAndFlush(new FarmInventoryItem(farm,toy.getId(),"TOY",2));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM gm_decoration_object WHERE item_id=?",Integer.class,decoration)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM gm_floor_object WHERE item_id=?",Integer.class,floor)).isEqualTo(1);
+        String token=clientAccounts.issueSession(member);
+        mvc.perform(get("/api/client/farm/tiles").header("Authorization","Bearer "+token))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(4))
+            .andExpect(jsonPath("$[?(@.category == 'DECORATION')].quantity").value(org.hamcrest.Matchers.contains("5")))
+            .andExpect(jsonPath("$[?(@.category == 'DECORATION')].description").value(org.hamcrest.Matchers.contains("농장에 놓을 수 있는 작은 풀입니다.")))
+            .andExpect(jsonPath("$[?(@.category == 'FLOOR')].quantity").value(org.hamcrest.Matchers.contains("1")))
+            .andExpect(jsonPath("$[?(@.category == 'FOOD')].quantity").value(org.hamcrest.Matchers.contains("10")))
+            .andExpect(jsonPath("$[?(@.category == 'TOY')].quantity").value(org.hamcrest.Matchers.contains("2")));
+        mvc.perform(post("/api/client/farm/tiles/"+decoration+"/equip").header("Authorization","Bearer "+token))
+            .andExpect(status().isConflict());
+        assertThat(farms.findByMemberId(member).orElseThrow().getEquippedMapAssetId()).isEqualTo(floor);
+        assertThatThrownBy(()->worldService.delete("structures",decoration)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test void decorationsPlaceMoveRecoverAndPersistWithoutConsumingOwnership() throws Exception {
+        UUID member=clientAccounts.googleLogin(googleUser("decorate","decorate@example.com",true));
+        clientAccounts.createFarm(member,Map.of("name","배치농장"));
+        UUID item=ownedGrass(member,2);
+        String token=clientAccounts.issueSession(member);
+        UUID placement=UUID.randomUUID();
+        String body="{\"id\":\""+placement+"\",\"itemId\":\""+item+"\",\"position\":0.25}";
+        mvc.perform(get("/api/client/farm/decorations")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/client/farm/decorations").header("Authorization","Bearer "+token)
+            .contentType("application/json").content(body)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.items[0].quantity").value("2")).andExpect(jsonPath("$.items[0].available").value("1"));
+        // Retrying a successful request must not reserve another copy.
+        mvc.perform(post("/api/client/farm/decorations").header("Authorization","Bearer "+token)
+            .contentType("application/json").content(body)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.placements.length()").value(1));
+        mvc.perform(post("/api/client/farm/decorations/"+placement+"/move").header("Authorization","Bearer "+token)
+            .contentType("application/json").content("{\"position\":0.8,\"version\":0}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.placements[0].position").value(0.8));
+        mvc.perform(get("/api/client/farm/decorations").header("Authorization","Bearer "+token))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.placements[0].position").value(0.8));
+        mvc.perform(post("/api/client/farm/decorations/"+placement+"/remove").header("Authorization","Bearer "+token)
+            .contentType("application/json").content("{\"version\":0}")).andExpect(status().isConflict());
+        mvc.perform(post("/api/client/farm/decorations/"+placement+"/remove").header("Authorization","Bearer "+token)
+            .contentType("application/json").content("{\"version\":1}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].available").value("2"));
+        assertThat(decorationPlacements.findById(placement)).isEmpty();
+        assertThat(tileInventory.findByFarmIdAndWorldAssetId(farms.findByMemberId(member).orElseThrow().getId(),item).orElseThrow().getQuantity()).isEqualTo(2);
+    }
+
+    @Test void decorationsRejectOtherOwnersInvalidPositionsAndUnavailableItems() throws Exception {
+        UUID member=clientAccounts.googleLogin(googleUser("decorate-owner","decorate-owner@example.com",true));
+        UUID other=clientAccounts.googleLogin(googleUser("decorate-other","decorate-other@example.com",true));
+        clientAccounts.createFarm(member,Map.of("name","주인농장"));
+        clientAccounts.createFarm(other,Map.of("name","다른농장"));
+        UUID item=ownedGrass(member,1), placed=UUID.randomUUID();
+        decorations.place(member,placed,item,0.5);
+        String owner=clientAccounts.issueSession(member), stranger=clientAccounts.issueSession(other);
+        mvc.perform(get("/api/client/farm/decorations/items/"+item+"/image").header("Authorization","Bearer "+stranger))
+            .andExpect(status().isForbidden());
+        mvc.perform(get("/api/client/farm/inventory/"+item+"/image")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/client/farm/inventory/"+item+"/image").header("Authorization","Bearer "+stranger))
+            .andExpect(status().isForbidden());
+        when(storage.read(worldService.get("structures",item).getObjectKey())).thenReturn(png().getBytes());
+        mvc.perform(get("/api/client/farm/decorations/items/"+item+"/image").header("Authorization","Bearer "+owner))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.frameWidth").value(16));
+        mvc.perform(get("/api/client/farm/inventory/"+item+"/image").header("Authorization","Bearer "+owner))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.frameWidth").value(16));
+        mvc.perform(post("/api/client/farm/decorations/"+placed+"/move").header("Authorization","Bearer "+stranger)
+            .contentType("application/json").content("{\"position\":0.3,\"version\":0}"))
+            .andExpect(status().isNotFound());
+        mvc.perform(post("/api/client/farm/decorations/"+placed+"/remove").header("Authorization","Bearer "+stranger)
+            .contentType("application/json").content("{\"version\":0}"))
+            .andExpect(status().isNotFound());
+        mvc.perform(post("/api/client/farm/decorations/"+placed+"/move").header("Authorization","Bearer "+owner)
+            .contentType("application/json").content("{\"position\":1.1,\"version\":0}"))
+            .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/client/farm/decorations").header("Authorization","Bearer "+owner)
+            .contentType("application/json").content("{}"))
+            .andExpect(status().isBadRequest());
+        assertThatThrownBy(()->decorations.place(member,UUID.randomUUID(),item,Double.NaN)).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        assertThatThrownBy(()->decorations.place(member,UUID.randomUUID(),item,0.2)).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        var asset=worldService.get("structures",item);
+        worldService.update("structures",item,Map.of("version",Long.toString(asset.getVersion()),"name","비활성 풀"));
+        // Inactive decorations can still be recovered.
+        decorations.remove(member,placed,0);
+        assertThatThrownBy(()->decorations.place(member,UUID.randomUUID(),item,0.2)).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+    }
+
+    @Test void replacingDecorationImageChangesTheVersionReturnedToTheGame() throws Exception {
+        UUID member=clientAccounts.googleLogin(googleUser("replace-grass","replace-grass@example.com",true));
+        clientAccounts.createFarm(member,Map.of("name","교체농장"));
+        UUID item=ownedGrass(member,1);
+        decorations.place(member,UUID.randomUUID(),item,0.5);
+        var before=worldService.get("structures",item);
+        long previousVersion=before.getVersion();
+        String previousKey=before.getObjectKey();
+        worldService.upload("structures",item,Map.of("version",Long.toString(previousVersion),"frameWidth","32","frameHeight","16","frameCount","1","fps","1"),png());
+        var after=worldService.get("structures",item);
+        assertThat(after.getObjectKey()).isNotEqualTo(previousKey);
+        assertThat(after.getVersion()).isGreaterThan(previousVersion);
+        String token=clientAccounts.issueSession(member);
+        mvc.perform(get("/api/client/farm/decorations").header("Authorization","Bearer "+token))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].imageVersion").value(Long.toString(after.getVersion())));
+        when(storage.read(after.getObjectKey())).thenReturn(png().getBytes());
+        mvc.perform(get("/api/client/farm/decorations/items/"+item+"/image").header("Authorization","Bearer "+token))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.frameWidth").value(32));
+        verify(storage).read(after.getObjectKey());
+    }
+
+    @Test void simultaneousDecorationPlacementCannotExceedOwnedQuantity() throws Exception {
+        UUID member=clientAccounts.googleLogin(googleUser("decorate-race","decorate-race@example.com",true));
+        clientAccounts.createFarm(member,Map.of("name","동시배치"));
+        UUID item=ownedGrass(member,5);
+        var start=new java.util.concurrent.CountDownLatch(1);
+        try(var executor=java.util.concurrent.Executors.newFixedThreadPool(8)) {
+            var tasks=new ArrayList<java.util.concurrent.Future<Boolean>>();
+            for(int index=0;index<8;index++) tasks.add(executor.submit(()->{
+                start.await();
+                try { decorations.place(member,UUID.randomUUID(),item,0.5); return true; }
+                catch(org.springframework.web.server.ResponseStatusException exception) {
+                    assertThat(exception.getStatusCode().value()).isEqualTo(409); return false;
+                }
+            }));
+            start.countDown(); int success=0;
+            for(var task:tasks) if(task.get(20,java.util.concurrent.TimeUnit.SECONDS)) success++;
+            assertThat(success).isEqualTo(5);
+        }
+        assertThat(decorations.state(member).placements()).hasSize(5);
+        assertThat(decorations.state(member).items().getFirst().available()).isEqualTo("0");
+    }
+
+    private UUID ownedGrass(UUID member, long quantity) throws Exception {
+        UUID id=worldService.create("structures",Map.of("code","grass_"+UUID.randomUUID(),"name","작은 풀","active","true"));
+        worldService.upload("structures",id,Map.of("version","0","frameWidth","16","frameHeight","16","frameCount","1","fps","1"),png());
+        tileInventory.saveAndFlush(new FarmInventoryItem(farms.findByMemberId(member).orElseThrow().getId(),id,"STRUCTURE",quantity));
+        return id;
     }
 
     @Test void loginAndEmptyDashboardRender() throws Exception {
@@ -137,6 +300,144 @@ class AdminIntegrationTests {
         upload(id, png(), "5").andExpect(flash().attribute("assetError", containsString("프레임")));
         assertThat(assets.count()).isZero();
         verifyNoInteractions(storage);
+    }
+
+    @Test void animalSheetsUploadPreviewDownloadReplaceAndPreserveOldFilesOnFailure() throws Exception {
+        UUID id=createAnimal("rabbit_sheet");
+        byte[] json;
+        try(var input=getClass().getResourceAsStream("/static/admin/templates/animal-spritesheet.json")){json=input.readAllBytes();}
+        mvc.perform(get("/admin/templates/animal-spritesheet.json")).andExpect(status().is3xxRedirection());
+        mvc.perform(get("/admin/templates/animal-spritesheet.json").with(user(LOGIN).roles("ADMIN")))
+            .andExpect(status().isOk()).andExpect(content().bytes(json));
+        var output=new ByteArrayOutputStream();
+        ImageIO.write(new BufferedImage(384,240,BufferedImage.TYPE_INT_ARGB),"png",output);
+        var image=new MockMultipartFile("file","rabbit.png","image/png",output.toByteArray());
+        var metadata=new MockMultipartFile("json","rabbit.json","application/json",json);
+        mvc.perform(multipart("/admin/animals/"+id+"/spritesheet").file(image).file(metadata).param("stage","1").with(user(LOGIN).roles("ADMIN")))
+            .andExpect(status().isForbidden());
+        mvc.perform(multipart("/admin/animals/"+id+"/spritesheet").file(image).file(metadata).param("stage","1").with(user(LOGIN).roles("ADMIN")).with(csrf()))
+            .andExpect(redirectedUrl("/admin/animals/"+id+"#assets")).andExpect(flash().attributeExists("message"));
+        var first=assets.findByAnimalIdAndGrowthStageAndAction(id,1,AnimalAction.SHEET).orElseThrow();
+        assertThat(first.getFrameWidth()).isEqualTo(48); assertThat(first.getAnimationJson()).contains("WALK_LEFT");
+        UUID visitor=clientAccounts.googleLogin(googleUser("shelter-sheet","shelter-sheet@example.com",true));
+        when(storage.read(first.getObjectKey())).thenReturn(output.toByteArray());
+        mvc.perform(get("/api/client/shelter/animals/"+id+"/image").header("Authorization","Bearer "+clientAccounts.issueSession(visitor)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.frameWidth").value(48))
+            .andExpect(jsonPath("$.frameCount").value(1)).andExpect(jsonPath("$.startFrame").value(0));
+        mvc.perform(get("/admin/animals/"+id).with(user(LOGIN).roles("ADMIN")))
+            .andExpect(status().isOk()).andExpect(content().string(containsString("JSON 양식 다운로드")))
+            .andExpect(content().string(containsString("data-animation-json=\"/admin/animals/assets/"+first.getId()+"/json\"")));
+        mvc.perform(get("/admin/animals/assets/"+first.getId()+"/json").with(user(LOGIN).roles("ADMIN")))
+            .andExpect(status().isOk()).andExpect(header().string("Content-Disposition",containsString("attachment")))
+            .andExpect(jsonPath("$.standing.directions.length()").value(8)).andExpect(jsonPath("$.animations.WALK_LEFT.fps").value(8));
+        mvc.perform(get("/admin/animals/assets/"+first.getId()+"/json").with(user("member").roles("USER")))
+            .andExpect(status().isForbidden());
+        String original=first.getObjectKey();
+        clearInvocations(storage);
+        var invalid=new MockMultipartFile("json","rabbit.json","application/json","{}".getBytes());
+        mvc.perform(multipart("/admin/animals/"+id+"/spritesheet").file(image).file(invalid).param("stage","1").with(user(LOGIN).roles("ADMIN")).with(csrf()))
+            .andExpect(flash().attributeExists("sheetError"));
+        verifyNoInteractions(storage);
+        assertThat(service.getAsset(first.getId()).getObjectKey()).isEqualTo(original);
+        doThrow(new StorageException()).when(storage).upload(anyString(),any(byte[].class));
+        mvc.perform(multipart("/admin/animals/"+id+"/spritesheet").file(image).file(metadata).param("stage","1").with(user(LOGIN).roles("ADMIN")).with(csrf()))
+            .andExpect(flash().attributeExists("sheetError"));
+        assertThat(service.getAsset(first.getId()).getObjectKey()).isEqualTo(original);
+        verify(storage,never()).delete(original);
+        doNothing().when(storage).upload(anyString(),any(byte[].class));
+        mvc.perform(multipart("/admin/animals/"+id+"/spritesheet").file(image).file(metadata).param("stage","1").with(user(LOGIN).roles("ADMIN")).with(csrf()))
+            .andExpect(flash().attributeExists("message"));
+        assertThat(assets.count()).isEqualTo(1);
+        assertThat(service.getAsset(first.getId()).getObjectKey()).isNotEqualTo(original);
+        verify(storage).delete(original);
+    }
+
+    @Test void shelterListsOnlyActiveAnimalsAndAuthenticatedPreviewsWithoutCreatingVisits() throws Exception {
+        UUID shown=createAnimal("shelter_rabbit");
+        upload(shown,png(),"4");
+        var asset=assets.findAll().getFirst();
+        animals.saveAndFlush(new Animal("shelter_inactive","비활성 동물","설명",false));
+        var noImage=animals.saveAndFlush(new Animal("shelter_empty","이미지 없는 동물","",true));
+        UUID member=clientAccounts.googleLogin(googleUser("shelter-list","shelter-list@example.com",true));
+        String token=clientAccounts.issueSession(member);
+        clearInvocations(storage);
+        mvc.perform(get("/api/client/shelter/animals")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/client/shelter/animals").header("Authorization","Bearer "+token))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))
+            .andExpect(jsonPath("$[?(@.active == false)]").value(org.hamcrest.Matchers.hasSize(0)))
+            .andExpect(jsonPath("$[?(@.hasImage == false)]").value(org.hamcrest.Matchers.hasSize(1)));
+        verifyNoInteractions(storage);
+        when(storage.read(asset.getObjectKey())).thenReturn(png().getBytes());
+        mvc.perform(get("/api/client/shelter/animals/"+shown+"/image")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/client/shelter/animals/"+shown+"/image").header("Authorization","Bearer "+token))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.frameCount").value(4)).andExpect(jsonPath("$.frameWidth").value(16));
+        mvc.perform(get("/api/client/shelter/animals/"+noImage.getId()+"/image").header("Authorization","Bearer "+token))
+            .andExpect(status().isNotFound());
+        mvc.perform(get("/api/client/shelter/animals/"+UUID.randomUUID()+"/image").header("Authorization","Bearer "+token))
+            .andExpect(status().isNotFound());
+        assertThat(farms.count()).isZero();
+    }
+
+    @Test void adoptingStoresOwnedAnimalsAndKeepsOtherUsersAndInactiveAnimalsSeparate() throws Exception {
+        UUID animal=createAnimal("adopt_rabbit");
+        upload(animal,png(),"4");
+        var asset=assets.findAll().getFirst();
+        var inactive=animals.saveAndFlush(new Animal("disabled_rabbit","중지된 동물","",false));
+        UUID member=clientAccounts.googleLogin(googleUser("adopt-owner","adopt-owner@example.com",true));
+        UUID other=clientAccounts.googleLogin(googleUser("adopt-other","adopt-other@example.com",true));
+        String token=clientAccounts.issueSession(member),stranger=clientAccounts.issueSession(other);
+        mvc.perform(post("/api/client/shelter/animals/"+animal+"/adopt")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/client/shelter/animals/"+animal+"/adopt").header("Authorization","Bearer "+token))
+            .andExpect(status().isConflict());
+        clientAccounts.createFarm(member,Map.of("name","입양농장"));
+        clientAccounts.createFarm(other,Map.of("name","별도농장"));
+        mvc.perform(post("/api/client/shelter/animals/"+inactive.getId()+"/adopt").header("Authorization","Bearer "+token))
+            .andExpect(status().isConflict());
+        for(int retry=0;retry<2;retry++) mvc.perform(post("/api/client/shelter/animals/"+animal+"/adopt").header("Authorization","Bearer "+token))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].id").value(animal.toString()))
+            .andExpect(jsonPath("$[0].growthStage").value(1));
+        assertThat(ownedAnimals.count()).isEqualTo(1);
+        var owned=ownedAnimals.findAll().getFirst();
+        mvc.perform(get("/api/client/farm/animals").header("Authorization","Bearer "+token))
+            .andExpect(status().isOk()).andExpect(jsonPath("$[0].ownedAnimalId").value(owned.getId().toString()));
+        mvc.perform(get("/api/client/farm/animals").header("Authorization","Bearer "+stranger))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get("/api/client/farm/animals")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/client/shelter/animals").header("Authorization","Bearer "+token))
+            .andExpect(status().isOk()).andExpect(jsonPath("$[0].owned").value(true));
+        when(storage.read(asset.getObjectKey())).thenReturn(png().getBytes());
+        mvc.perform(get("/api/client/farm/animals/"+owned.getId()+"/image").header("Authorization","Bearer "+token))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.frameCount").value(4));
+        mvc.perform(get("/api/client/farm/animals/"+owned.getId()+"/image").header("Authorization","Bearer "+stranger))
+            .andExpect(status().isNotFound());
+        var current=service.get(animal);
+        service.update(animal,Map.of("version",Long.toString(current.getVersion()),"name","비활성 토끼"));
+        mvc.perform(get("/api/client/shelter/animals").header("Authorization","Bearer "+token))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get("/api/client/shelter/animals/"+animal+"/image").header("Authorization","Bearer "+token))
+            .andExpect(status().isNotFound());
+        mvc.perform(get("/api/client/farm/animals").header("Authorization","Bearer "+token))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].active").value(false));
+        mvc.perform(get("/api/client/farm/animals/"+owned.getId()+"/image").header("Authorization","Bearer "+token))
+            .andExpect(status().isOk());
+        mvc.perform(post("/admin/animals/"+animal+"/delete").with(user(LOGIN).roles("ADMIN")).with(csrf()))
+            .andExpect(redirectedUrl("/admin/animals/"+animal)).andExpect(flash().attributeExists("error"));
+        assertThat(animals.existsById(animal)).isTrue();
+        assertThat(ownedAnimals.count()).isEqualTo(1);
+    }
+
+    @Test void simultaneousAdoptionOfTheSameAnimalCreatesOneOwnedRecord() throws Exception {
+        UUID animal=createAnimal("adopt_race");
+        UUID member=clientAccounts.googleLogin(googleUser("adopt-race","adopt-race@example.com",true));
+        clientAccounts.createFarm(member,Map.of("name","동물농장"));
+        var start=new java.util.concurrent.CountDownLatch(1);
+        try(var executor=java.util.concurrent.Executors.newFixedThreadPool(4)) {
+            var tasks=new ArrayList<java.util.concurrent.Future<Integer>>();
+            for(int index=0;index<4;index++) tasks.add(executor.submit(()->{start.await();return shelter.adopt(member,animal).size();}));
+            start.countDown();
+            for(var task:tasks) assertThat(task.get(20,java.util.concurrent.TimeUnit.SECONDS)).isEqualTo(1);
+        }
+        assertThat(ownedAnimals.count()).isEqualTo(1);
     }
 
     @Test void failedStorageUploadPreservesExistingAsset() throws Exception {
@@ -239,6 +540,61 @@ class AdminIntegrationTests {
         }
     }
 
+    @Test void farmFloorLoadsOnlyActiveUploadedOnePixelMapsForMembers() throws Exception {
+        mvc.perform(get("/api/client/floor")).andExpect(status().isUnauthorized());
+        UUID memberId = clientAccounts.googleLogin(googleUser("floor-sub", "floor@example.com", true));
+        String token = clientAccounts.issueSession(memberId);
+        mvc.perform(get("/api/client/floor").header("Authorization", "Bearer " + token))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.imageDataUrl").doesNotExist());
+        byte[] bytes;
+        try (var input = getClass().getResourceAsStream("/static/admin/tiles/grass-line.png")) {
+            bytes = input.readAllBytes();
+        }
+        UUID id = worldService.create("maps", Map.of("code", "green01", "name", "바닥선", "active", "true", "defaultTile", "true"));
+        var tileForm = Map.of("version", "0", "frameWidth", "64", "frameHeight", "3", "frameCount", "1", "fps", "1");
+        var file = new MockMultipartFile("file", "floor.png", "image/png", bytes);
+        worldService.upload("maps", id, tileForm, file);
+        clientAccounts.createFarm(memberId, Map.of("name", "floorfarm"));
+        UUID inactiveId = worldService.create("maps", Map.of("code", "inactive_floor", "name", "비활성"));
+        worldService.upload("maps", inactiveId, tileForm, file);
+        worldService.create("maps", Map.of("code", "no_file", "name", "파일 없음", "active", "true"));
+        UUID structureId = worldService.create("structures", Map.of("code", "structure", "name", "구조물", "active", "true"));
+        worldService.upload("structures", structureId, tileForm, file);
+        String key = worldService.get("maps", id).getObjectKey();
+        when(storage.read(key)).thenReturn(bytes);
+        mvc.perform(get("/api/client/floor").header("Authorization", "Bearer " + token))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.name").value("바닥선"))
+            .andExpect(jsonPath("$.imageDataUrl").value("data:image/png;base64," + Base64.getEncoder().encodeToString(bytes)));
+        when(storage.read(key)).thenThrow(new StorageException());
+        mvc.perform(get("/api/client/floor").header("Authorization", "Bearer " + token))
+            .andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.message").exists());
+    }
+
+    @Test void threePixelGrassTileCanBeDownloadedUploadedAndStored() throws Exception {
+        byte[] bytes;
+        try (var input = getClass().getResourceAsStream("/static/admin/tiles/grass-line.png")) {
+            bytes = input.readAllBytes();
+        }
+        var image = ImageIO.read(new java.io.ByteArrayInputStream(bytes));
+        assertThat(image.getWidth()).isEqualTo(64);
+        assertThat(image.getHeight()).isEqualTo(3);
+        assertThat(image.getRGB(0, 0)).isEqualTo(0xff6e8e52);
+        mvc.perform(get("/admin/tiles/grass-line.png").with(user(LOGIN).roles("ADMIN")))
+            .andExpect(status().isOk()).andExpect(content().bytes(bytes));
+        UUID id = worldService.create("maps", Map.of("code", "grass_line", "name", "초록 바닥선"));
+        mvc.perform(get("/admin/maps/" + id).with(user(LOGIN).roles("ADMIN")))
+            .andExpect(status().isOk()).andExpect(content().string(containsString("초록색 3px 선 타일 다운로드")));
+        mvc.perform(multipart("/admin/maps/" + id + "/asset").file(new MockMultipartFile("file", "grass-line.png", "image/png", bytes))
+            .param("version", "0").param("frameWidth", "64").param("frameHeight", "3")
+            .param("frameCount", "1").param("fps", "1").with(user(LOGIN).roles("ADMIN")).with(csrf()))
+            .andExpect(status().is3xxRedirection()).andExpect(flash().attributeExists("message"));
+        var asset = worldService.get("maps", id);
+        assertThat(asset.getFrameWidth()).isEqualTo(64);
+        assertThat(asset.getFrameHeight()).isEqualTo(3);
+        assertThat(asset.getObjectKey()).startsWith("world/map_tile/");
+        verify(storage).upload(eq(asset.getObjectKey()), any(byte[].class));
+    }
+
     @Test void worldAssetsRejectInvalidFilesStaleVersionsAndWrongSection() throws Exception {
         UUID id = worldService.create("structures", Map.of("code", "sign", "name", "표지판"));
         uploadWorld("structures", id, new MockMultipartFile("file", "bad.png", "image/png", "not png".getBytes()), "1")
@@ -268,39 +624,74 @@ class AdminIntegrationTests {
 
     @Test void membersCanBeSearchedEditedSuspendedAndReactivatedWithoutChangingEmail() throws Exception {
         var member = members.saveAndFlush(new Member(" Player@Example.com ", "쿼카집사"));
+        var farm = new Farm(member.getId(), "원래농장");
+        farm.earnPoints(5_000);
+        farm = farms.saveAndFlush(farm);
         mvc.perform(get("/admin/members").param("keyword", "쿼카").with(user(LOGIN).roles("ADMIN")))
             .andExpect(status().isOk()).andExpect(content().string(containsString("player@example.com")));
         mvc.perform(get("/admin/members/" + member.getId()).with(user(LOGIN).roles("ADMIN")))
-            .andExpect(status().isOk()).andExpect(content().string(containsString("마지막 로그인")));
+            .andExpect(status().isOk()).andExpect(content().string(containsString("마지막 로그인")))
+            .andExpect(content().string(containsString("원래농장")))
+            .andExpect(content().string(org.hamcrest.Matchers.not(containsString("name=\"nickname\""))));
         mvc.perform(post("/admin/members/" + member.getId()).with(user(LOGIN).roles("ADMIN")).with(csrf())
-            .param("version", Long.toString(member.getVersion())).param("nickname", "새집사").param("status", "SUSPENDED")
+            .param("version", Long.toString(member.getVersion())).param("farmVersion", Long.toString(farm.getVersion()))
+            .param("farmName", "새농장").param("status", "SUSPENDED")
             .param("email", "attacker@example.com").param("role", "ADMIN")).andExpect(status().is3xxRedirection());
         var changed = members.findById(member.getId()).orElseThrow();
         assertThat(changed.getEmail()).isEqualTo("player@example.com"); assertThat(changed.isActive()).isFalse();
-        assertThat(changed.getNickname()).isEqualTo("새집사");
+        assertThat(changed.getNickname()).isEqualTo("쿼카집사");
+        var changedFarm = farms.findByMemberId(member.getId()).orElseThrow();
+        assertThat(changedFarm.getName()).isEqualTo("새농장");
+        assertThat(changedFarm.getPoints()).isEqualTo(5_000);
+        assertThat(changedFarm.getGrade()).isEqualTo(FarmGrade.TREE);
         mvc.perform(get("/admin/members").param("status", "ACTIVE").with(user(LOGIN).roles("ADMIN")))
             .andExpect(status().isOk()).andExpect(content().string(org.hamcrest.Matchers.not(containsString("player@example.com"))));
         mvc.perform(get("/admin/members").param("status", "SUSPENDED").with(user(LOGIN).roles("ADMIN")))
             .andExpect(status().isOk()).andExpect(content().string(containsString("player@example.com")));
         mvc.perform(post("/admin/members/" + member.getId()).with(user(LOGIN).roles("ADMIN")).with(csrf())
-            .param("version", Long.toString(changed.getVersion())).param("nickname", "새집사").param("status", "ACTIVE"))
+            .param("version", Long.toString(changed.getVersion())).param("farmVersion", Long.toString(changedFarm.getVersion()))
+            .param("farmName", "새농장").param("status", "ACTIVE"))
             .andExpect(status().is3xxRedirection());
         assertThat(members.findById(member.getId()).orElseThrow().isActive()).isTrue();
+        assertThat(clientAccounts.profile(member.getId()).get("farmName")).isEqualTo("새농장");
     }
 
     @Test void memberValidationAndStaleEditsPreserveStoredState() throws Exception {
         var member = members.saveAndFlush(new Member("player@example.com", "집사"));
+        farms.saveAndFlush(new Farm(member.getId(), "기존농장"));
         String url = "/admin/members/" + member.getId();
         mvc.perform(post(url).with(user(LOGIN).roles("ADMIN")).with(csrf()).param("version", "-1")
-            .param("nickname", "잘못된 수정").param("status", "SUSPENDED"))
+            .param("farmName", "잘못된 수정").param("status", "SUSPENDED"))
             .andExpect(status().isOk()).andExpect(content().string(containsString("새로고침")));
         mvc.perform(post(url).with(user(LOGIN).roles("ADMIN")).with(csrf()).param("version", "0")
-            .param("nickname", "").param("status", "ACTIVE")).andExpect(content().string(containsString("닉네임")));
+            .param("farmVersion", "0").param("farmName", "").param("status", "ACTIVE"))
+            .andExpect(content().string(containsString("농장 이름은 1~10자")));
         mvc.perform(post(url).with(user(LOGIN).roles("ADMIN")).with(csrf()).param("version", "0")
-            .param("nickname", "집사").param("status", "ADMIN")).andExpect(content().string(containsString("이용 상태를 선택")));
+            .param("farmVersion", "-1").param("farmName", "변경시도").param("status", "SUSPENDED"))
+            .andExpect(content().string(containsString("새로고침")));
+        mvc.perform(post(url).with(user(LOGIN).roles("ADMIN")).with(csrf()).param("version", "0")
+            .param("farmVersion", "0").param("farmName", "가".repeat(11)).param("status", "ACTIVE"))
+            .andExpect(content().string(containsString("농장 이름은 1~10자")));
+        mvc.perform(post(url).with(user(LOGIN).roles("ADMIN")).with(csrf()).param("version", "0")
+            .param("farmName", "농장").param("status", "ADMIN")).andExpect(content().string(containsString("이용 상태를 선택")));
         assertThat(members.findById(member.getId()).orElseThrow().getNickname()).isEqualTo("집사");
         assertThat(members.findById(member.getId()).orElseThrow().isActive()).isTrue();
+        assertThat(farms.findByMemberId(member.getId()).orElseThrow().getName()).isEqualTo("기존농장");
         mvc.perform(get("/admin/members/" + UUID.randomUUID()).with(user(LOGIN).roles("ADMIN"))).andExpect(status().isNotFound());
+    }
+
+    @Test void memberWithoutFarmCanChangeStatusWithoutCreatingFarm() throws Exception {
+        var member = members.saveAndFlush(new Member("no-farm@example.com", "농장주"));
+        String url = "/admin/members/" + member.getId();
+        mvc.perform(get(url).with(user(LOGIN).roles("ADMIN")))
+            .andExpect(status().isOk()).andExpect(content().string(containsString("농장 미등록")));
+        mvc.perform(post(url).with(user(LOGIN).roles("ADMIN")).with(csrf()).param("version", "0")
+            .param("farmName", "자동생성시도").param("status", "SUSPENDED"))
+            .andExpect(status().isOk()).andExpect(content().string(containsString("농장을 생성한 후")));
+        mvc.perform(post(url).with(user(LOGIN).roles("ADMIN")).with(csrf()).param("version", "0")
+            .param("status", "SUSPENDED")).andExpect(status().is3xxRedirection());
+        assertThat(members.findById(member.getId()).orElseThrow().isActive()).isFalse();
+        assertThat(farms.findByMemberId(member.getId())).isEmpty();
     }
 
     private org.springframework.test.web.servlet.ResultActions uploadWorld(String section, UUID id, MockMultipartFile file, String count) throws Exception {
@@ -404,18 +795,162 @@ class AdminIntegrationTests {
     }
 
 
+    @Test void defaultTileSelectionSwitchesAndGrantsAnyActiveMapRegardlessOfFrames() throws Exception {
+        UUID first=worldService.create("maps",Map.of("code","first_default","name","첫 기본","active","true","defaultTile","true"));
+        UUID second=worldService.create("maps",Map.of("code","animated_floor","name","움직이는 바닥","active","true","defaultTile","true"));
+        assertThat(worldService.get("maps",first).isDefaultTile()).isFalse();
+        assertThat(worldService.get("maps",second).isDefaultTile()).isTrue();
+        worldService.upload("maps",second,Map.of("version","0","frameWidth","16","frameHeight","16","frameCount","4","fps","6"),png());
+        UUID memberId=clientAccounts.googleLogin(googleUser("default-frames","default-frames@example.com",true));
+        clientAccounts.createFarm(memberId,Map.of("name","애니농장"));
+        var farm=farms.findByMemberId(memberId).orElseThrow();
+        assertThat(farm.getEquippedMapAssetId()).isEqualTo(second);
+        assertThat(tileInventory.existsByFarmIdAndWorldAssetId(farm.getId(),second)).isTrue();
+        when(storage.read(worldService.get("maps",second).getObjectKey())).thenReturn(png().getBytes());
+        mvc.perform(get("/api/client/floor").header("Authorization","Bearer "+clientAccounts.issueSession(memberId)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.frameCount").value(4))
+            .andExpect(jsonPath("$.frameHeight").value(16)).andExpect(jsonPath("$.fps").value(6));
+        mvc.perform(get("/admin/maps/"+second).with(user(LOGIN).roles("ADMIN")))
+            .andExpect(status().isOk()).andExpect(content().string(containsString("기본 제공 타일")));
+    }
+
+    @Test void inactiveDefaultTileIsNotGrantedAndDoesNotBlockFarmCreation() throws Exception {
+        worldService.create("maps",Map.of("code","disabled_default","name","비활성 기본","defaultTile","true"));
+        UUID memberId=clientAccounts.googleLogin(googleUser("disabled-default","disabled-default@example.com",true));
+        clientAccounts.createFarm(memberId,Map.of("name","기본농장"));
+        var farm=farms.findByMemberId(memberId).orElseThrow();
+        assertThat(farm.getEquippedMapAssetId()).isNull();
+        assertThat(tileInventory.findAllByFarmId(farm.getId())).isEmpty();
+    }
+
+    @Test void defaultTileCanBeGrantedBeforeImageUpload() throws Exception {
+        UUID tile=worldService.create("maps",Map.of("code","new_default","name","새 기본","active","true","defaultTile","true"));
+        UUID memberId=clientAccounts.googleLogin(googleUser("new-default","new-default@example.com",true));
+        clientAccounts.createFarm(memberId,Map.of("name","기본농장"));
+        assertThat(farms.findByMemberId(memberId).orElseThrow().getEquippedMapAssetId()).isEqualTo(tile);
+        mvc.perform(get("/api/client/floor").header("Authorization","Bearer "+clientAccounts.issueSession(memberId)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.imageDataUrl").doesNotExist());
+    }
+
+    @Test void defaultFloorIsGrantedOnceAndOnlyOneOwnedFloorCanBeEquipped() throws Exception {
+        UUID green = defaultFloor();
+        UUID memberId = clientAccounts.googleLogin(googleUser("tile-owner", "tile-owner@example.com", true));
+        clientAccounts.createFarm(memberId, Map.of("name", "기본농장"));
+        clientAccounts.createFarm(memberId, Map.of("name", "재요청"));
+        var farm = farms.findByMemberId(memberId).orElseThrow();
+        assertThat(farm.getEquippedMapAssetId()).isEqualTo(green);
+        assertThat(tileInventory.findAllByFarmId(farm.getId())).hasSize(1);
+        String token = clientAccounts.issueSession(memberId);
+        mvc.perform(get("/api/client/farm/tiles").header("Authorization", "Bearer " + token))
+            .andExpect(status().isOk()).andExpect(jsonPath("$[0].code").value("green01"))
+            .andExpect(jsonPath("$[0].category").value("FLOOR")).andExpect(jsonPath("$[0].equipped").value(true));
+        UUID other = worldService.create("maps", Map.of("code", "other_floor", "name", "다른바닥", "active", "true"));
+        byte[] bytes;
+        try(var input=getClass().getResourceAsStream("/static/admin/tiles/grass-line.png")){bytes=input.readAllBytes();}
+        worldService.upload("maps", other, Map.of("version","0","frameWidth","64","frameHeight","3","frameCount","1","fps","1"),
+            new MockMultipartFile("file","floor.png","image/png",bytes));
+        mvc.perform(post("/api/client/farm/tiles/" + other + "/equip").header("Authorization", "Bearer " + token))
+            .andExpect(status().isForbidden());
+        assertThat(farms.findByMemberId(memberId).orElseThrow().getEquippedMapAssetId()).isEqualTo(green);
+        tileInventory.saveAndFlush(new FarmInventoryItem(farm.getId(), other));
+        mvc.perform(post("/api/client/farm/tiles/" + other + "/equip").header("Authorization", "Bearer " + token))
+            .andExpect(status().isOk()).andExpect(jsonPath("$[?(@.equipped == true)]",org.hamcrest.Matchers.hasSize(1)));
+        assertThat(farms.findByMemberId(memberId).orElseThrow().getEquippedMapAssetId()).isEqualTo(other);
+        mvc.perform(post("/api/client/farm/tiles/" + green + "/equip").header("Authorization", "Bearer " + token))
+            .andExpect(status().isOk()).andExpect(jsonPath("$[?(@.equipped == true)]",org.hamcrest.Matchers.hasSize(1)));
+        assertThat(tileInventory.findAllByFarmId(farm.getId())).hasSize(2);
+        assertThatThrownBy(() -> worldService.delete("maps", green)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test void farmCanBeCreatedWithoutDefaultTile() throws Exception {
+        UUID memberId = clientAccounts.googleLogin(googleUser("missing-tile", "missing-tile@example.com", true));
+        String token = clientAccounts.issueSession(memberId);
+        mvc.perform(post("/api/client/farm").header("Authorization", "Bearer " + token).contentType("application/json")
+            .content("{\"name\":\"테스트\"}")).andExpect(status().isOk());
+        assertThat(farms.findByMemberId(memberId)).isPresent();
+        assertThat(tileInventory.count()).isZero();
+    }
+
+    @Test void farmPointsPersistAndConcurrentStaleChangesAreRejected() throws Exception {
+        defaultFloor();
+        UUID memberId = clientAccounts.googleLogin(googleUser("points-sub", "points@example.com", true));
+        clientAccounts.createFarm(memberId, Map.of("name", "포인트농장", "points", "999999"));
+        assertThat(farms.findByMemberId(memberId).orElseThrow().getPoints()).isZero();
+        var farm = farms.findByMemberId(memberId).orElseThrow();
+        var staleFarm = farms.findByMemberId(memberId).orElseThrow();
+        farm.earnPoints(10_000);
+        farms.saveAndFlush(farm);
+        staleFarm.earnPoints(100);
+        assertThatThrownBy(() -> farms.saveAndFlush(staleFarm))
+            .isInstanceOf(org.springframework.orm.ObjectOptimisticLockingFailureException.class);
+        farm = farms.findByMemberId(memberId).orElseThrow();
+        farm.spendPoints(10_000);
+        farms.saveAndFlush(farm);
+        String token = clientAccounts.issueSession(memberId);
+        mvc.perform(get("/api/client/me").header("Authorization", "Bearer " + token))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.points").value("0"))
+            .andExpect(jsonPath("$.totalEarnedPoints").value("10000"))
+            .andExpect(jsonPath("$.farmGrade").value("TREE"));
+    }
+
+    @Test void farmNamesRejectDuplicatesOnCreationAndAdminRename() throws Exception {
+        UUID firstId=clientAccounts.googleLogin(googleUser("name-first","name-first@example.com",true));
+        UUID secondId=clientAccounts.googleLogin(googleUser("name-second","name-second@example.com",true));
+        clientAccounts.createFarm(firstId,Map.of("name","유일농장"));
+        String token=clientAccounts.issueSession(secondId);
+        mvc.perform(post("/api/client/farm").header("Authorization","Bearer "+token).contentType("application/json")
+            .content("{\"name\":\"  유일농장  \"}"))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.message").value("이미 사용 중인 농장명입니다."));
+        assertThat(farms.findByMemberId(secondId)).isEmpty();
+        assertThatThrownBy(()->farms.saveAndFlush(new Farm(secondId,"유일농장")))
+            .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+        clientAccounts.createFarm(secondId,Map.of("name","둘째농장"));
+        var member=members.findById(secondId).orElseThrow();
+        var farm=farms.findByMemberId(secondId).orElseThrow();
+        mvc.perform(post("/admin/members/"+secondId).with(user(LOGIN).roles("ADMIN")).with(csrf())
+            .param("version",Long.toString(member.getVersion())).param("farmVersion",Long.toString(farm.getVersion()))
+            .param("farmName","유일농장").param("status","SUSPENDED"))
+            .andExpect(status().isOk()).andExpect(content().string(containsString("이미 사용 중인 농장명입니다.")));
+        assertThat(farms.findByMemberId(secondId).orElseThrow().getName()).isEqualTo("둘째농장");
+        assertThat(members.findById(secondId).orElseThrow().isActive()).isTrue();
+        mvc.perform(post("/admin/members/"+secondId).with(user(LOGIN).roles("ADMIN")).with(csrf())
+            .param("version",Long.toString(member.getVersion())).param("farmVersion",Long.toString(farm.getVersion()))
+            .param("farmName","둘째농장").param("status","ACTIVE"))
+            .andExpect(status().is3xxRedirection());
+        assertThat(clientAccounts.createFarm(firstId,Map.of("name","유일농장")).get("farmName")).isEqualTo("유일농장");
+    }
+
+    @Test void farmNameAcceptsTenCharactersAndRejectsEleven() throws Exception {
+        defaultFloor();
+        UUID memberId = clientAccounts.googleLogin(googleUser("farm-limit", "farm-limit@example.com", true));
+        String token = clientAccounts.issueSession(memberId);
+        String name = "가".repeat(10);
+        mvc.perform(post("/api/client/farm").header("Authorization", "Bearer " + token).contentType("application/json")
+            .content("{\"name\":\"" + name + "가\"}")).andExpect(status().isBadRequest());
+        assertThat(farms.count()).isZero();
+        mvc.perform(post("/api/client/farm").header("Authorization", "Bearer " + token).contentType("application/json")
+            .content("{\"name\":\"" + name + "\"}")).andExpect(status().isOk())
+            .andExpect(jsonPath("$.farmName").value(name));
+    }
+
     @Test void googleMemberFirstLoginCreatesOnlyAccountThenFarmNamePersists() throws Exception {
+        defaultFloor();
         UUID memberId=clientAccounts.googleLogin(googleUser("first-sub","first@example.com",true));
         assertThat(farms.count()).isZero();
         String token=clientAccounts.issueSession(memberId);
         mvc.perform(get("/api/client/me").header("Authorization","Bearer "+token)).andExpect(status().isOk())
             .andExpect(jsonPath("$.authenticated").value(true)).andExpect(jsonPath("$.farmName").doesNotExist());
         mvc.perform(post("/api/client/farm").header("Authorization","Bearer "+token).contentType("application/json")
-            .content("{\"name\":\"  쿼카의 농장  \"}")).andExpect(status().isOk()).andExpect(jsonPath("$.farmName").value("쿼카의 농장"));
+            .content("{\"name\":\"  쿼카의 농장  \",\"grade\":\"PARADISE\"}")).andExpect(status().isOk()).andExpect(jsonPath("$.farmName").value("쿼카의 농장"))
+            .andExpect(jsonPath("$.farmGrade").value("SEED")).andExpect(jsonPath("$.farmGradeName").value("씨앗"));
+        assertThat(farms.findByMemberId(memberId).orElseThrow().getGrade()).isEqualTo(FarmGrade.SEED);
         mvc.perform(post("/api/client/farm").header("Authorization","Bearer "+token).contentType("application/json")
             .content("{\"name\":\"중복 요청\"}")).andExpect(jsonPath("$.farmName").value("쿼카의 농장"));
         assertThat(clientAccounts.googleLogin(googleUser("first-sub","first@example.com",true))).isEqualTo(memberId);
         assertThat(clientAccounts.profile(memberId).get("farmName")).isEqualTo("쿼카의 농장");
+        mvc.perform(get("/api/client/me").header("Authorization", "Bearer " + token))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.farmGrade").value("SEED"))
+            .andExpect(jsonPath("$.farmGradeName").value("씨앗"));
         assertThat(members.count()).isEqualTo(1); assertThat(socials.count()).isEqualTo(1); assertThat(farms.count()).isEqualTo(1);
         assertThat(members.findById(memberId).orElseThrow().getLastLoginAt()).isNotNull();
         assertThat(clientSessions.findAll().getFirst()).extracting("tokenHash").isNotEqualTo(token);
@@ -478,6 +1013,17 @@ class AdminIntegrationTests {
         var memberId=clientAccounts.googleLogin(googleUser("no-admin","member@example.com",true));
         mvc.perform(get("/admin/accounts").header("Authorization","Bearer "+clientAccounts.issueSession(memberId)))
             .andExpect(status().is3xxRedirection());
+    }
+
+
+    private UUID defaultFloor() throws Exception {
+        var existing=worldAssets.findByTypeAndCode("MAP_TILE","green01");
+        if(existing.isPresent()) return existing.get().getId();
+        byte[] bytes;
+        try(var input=getClass().getResourceAsStream("/static/admin/tiles/grass-line.png")){bytes=input.readAllBytes();}
+        UUID id=worldService.create("maps",Map.of("code","green01","name","green01","active","true","defaultTile","true"));
+        worldService.upload("maps",id,Map.of("version","0","frameWidth","64","frameHeight","3","frameCount","1","fps","1"),new MockMultipartFile("file","floor.png","image/png",bytes));
+        return id;
     }
 
     private OidcUser googleUser(String subject,String email,boolean verified){

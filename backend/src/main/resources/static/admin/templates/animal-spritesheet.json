@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "image": "rabbit.png",
+  "frameWidth": 48,
+  "frameHeight": 48,
+  "standing": {
+    "row": 0,
+    "startColumn": 0,
+    "directions": ["SOUTH", "SOUTH_EAST", "EAST", "NORTH_EAST", "NORTH", "NORTH_WEST", "WEST", "SOUTH_WEST"]
+  },
+  "animations": {
+    "EAT_LEFT": { "row": 1, "startColumn": 0, "frameCount": 6, "fps": 8, "loop": false },
+    "EAT_RIGHT": { "row": 2, "startColumn": 0, "frameCount": 6, "fps": 8, "loop": false },
+    "WALK_LEFT": { "row": 3, "startColumn": 0, "frameCount": 8, "fps": 8, "loop": true },
+    "WALK_RIGHT": { "row": 4, "startColumn": 0, "frameCount": 8, "fps": 8, "loop": true }
+  }
+}

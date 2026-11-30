@@ -9,6 +9,14 @@ interface Window {
     nudgeFarm(mode: 'move' | 'left' | 'right', delta: number): Promise<boolean>;
     openFarm(): Promise<void>;
     hideFarm(): Promise<void>;
+    startDecorationPlacement(id: string): Promise<boolean>;
+    getPendingDecoration(): Promise<string | null>;
+    finishDecorationPlacement(): Promise<void>;
+    setFarmEditing(editing: boolean): void;
+    onDecorationPlacement(callback: () => void): () => void;
+    onDecorationsChanged(callback: () => void): () => void;
+    onInventoryChanged(callback: () => void): () => void;
+    onFloorChanged(callback: () => void): () => void;
     openDashboard(): Promise<void>;
     setClickThrough(ignore: boolean): void;
   };

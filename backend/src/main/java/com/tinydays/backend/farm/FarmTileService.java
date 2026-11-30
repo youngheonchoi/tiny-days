@@ -1,0 +1,89 @@
+package com.tinydays.backend.farm;
+
+import com.tinydays.backend.member.MemberRepository;
+import com.tinydays.backend.world.*;
+import java.util.*;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+@Service
+@Transactional(readOnly=true)
+public class FarmTileService {
+    private final FarmRepository farms;
+    private final FarmInventoryRepository inventory;
+    private final WorldAssetRepository assets;
+    private final MemberRepository members;
+    private final DecorationPlacementRepository placements;
+
+    public FarmTileService(FarmRepository farms, FarmInventoryRepository inventory, WorldAssetRepository assets, MemberRepository members, DecorationPlacementRepository placements) {
+        this.farms=farms; this.inventory=inventory; this.assets=assets; this.members=members;
+        this.placements=placements;
+    }
+
+    private boolean usable(WorldAsset asset) {
+        return asset.getType().equals("MAP_TILE") && asset.isActive();
+    }
+
+    @Transactional
+    public void grantDefault(Farm farm) {
+        var selected=assets.findByDefaultTileTrue().filter(this::usable);
+        if(selected.isEmpty()) return;
+        var asset=selected.get();
+        if (!inventory.existsByFarmIdAndWorldAssetId(farm.getId(),asset.getId())) {
+            inventory.saveAndFlush(new FarmInventoryItem(farm.getId(),asset.getId()));
+        }
+        farm.equipTile(asset.getId());
+    }
+
+    public record Tile(UUID id, String code, String name, InventoryCategory category, boolean equipped, String quantity, String placed, String available, String description, boolean active, boolean hasImage, String imageVersion) {}
+
+    public List<Tile> list(UUID memberId) {
+        var farm=farms.findByMemberId(memberId);
+        if(farm.isEmpty()) return List.of();
+        var owned=inventory.findAllByFarmId(farm.get().getId());
+        var quantities=new HashMap<UUID,Long>();
+        owned.forEach(item -> quantities.put(item.getWorldAssetId(),item.getQuantity()));
+        var counts=new HashMap<UUID,Long>();
+        placements.findAllByFarmId(farm.get().getId()).forEach(p->counts.merge(p.getItemId(),1L,Long::sum));
+        return assets.findAllById(quantities.keySet()).stream().map(a->new Tile(a.getId(),a.getCode(),a.getName(),category(a.getType()),a.getId().equals(farm.get().getEquippedMapAssetId()),Long.toString(quantities.get(a.getId())),Long.toString(counts.getOrDefault(a.getId(),0L)),Long.toString(Math.max(0,quantities.get(a.getId())-counts.getOrDefault(a.getId(),0L))),a.getDescription(),a.isActive(),a.getObjectKey()!=null,Long.toString(a.getVersion())))
+            .sorted(Comparator.comparing(Tile::code)).toList();
+    }
+
+    private InventoryCategory category(String type) {
+        return switch(type) {
+            case "STRUCTURE" -> InventoryCategory.DECORATION;
+            case "MAP_TILE" -> InventoryCategory.FLOOR;
+            case "FOOD" -> InventoryCategory.FOOD;
+            case "TOY" -> InventoryCategory.TOY;
+            default -> throw new IllegalArgumentException("Unknown item type");
+        };
+    }
+
+    public WorldAsset image(UUID memberId, UUID itemId) {
+        var farm=farms.findByMemberId(memberId).orElseThrow(()->new ResponseStatusException(HttpStatus.FORBIDDEN));
+        if(!inventory.existsByFarmIdAndWorldAssetId(farm.getId(),itemId)) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        return assets.findById(itemId).filter(a->a.getObjectKey()!=null)
+            .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"아이템 이미지가 없습니다."));
+    }
+
+    @Transactional
+    public List<Tile> equip(UUID memberId, UUID assetId) {
+        members.lockById(memberId).filter(m->m.isActive()).orElseThrow(()->new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+        var farm=farms.findByMemberId(memberId).orElseThrow(()->new ResponseStatusException(HttpStatus.CONFLICT,"농장을 먼저 생성해주세요."));
+        if(!inventory.existsByFarmIdAndWorldAssetId(farm.getId(),assetId)) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"보유한 타일만 적용할 수 있습니다.");
+        var asset=assets.findById(assetId).filter(this::usable).orElseThrow(()->new ResponseStatusException(HttpStatus.CONFLICT,"현재 적용할 수 없는 타일입니다."));
+        farm.equipTile(asset.getId());
+        farms.flush();
+        return list(memberId);
+    }
+
+    public Optional<WorldAsset> equipped(UUID memberId) {
+        var farm=farms.findByMemberId(memberId);
+        if(farm.isEmpty() || farm.get().getEquippedMapAssetId()==null) return Optional.empty();
+        UUID id=farm.get().getEquippedMapAssetId();
+        if(!inventory.existsByFarmIdAndWorldAssetId(farm.get().getId(),id)) return Optional.empty();
+        return assets.findById(id).filter(this::usable);
+    }
+}

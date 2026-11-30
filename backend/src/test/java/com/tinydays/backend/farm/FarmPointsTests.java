@@ -1,0 +1,59 @@
+package com.tinydays.backend.farm;
+
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import static org.assertj.core.api.Assertions.*;
+
+class FarmPointsTests {
+    @ParameterizedTest
+    @EnumSource(FarmGrade.class)
+    void promotesAtEachThreshold(FarmGrade grade) {
+        long threshold = grade.getRequiredPoints();
+        assertThat(FarmGrade.forTotalPoints(threshold)).isEqualTo(grade);
+        assertThat(FarmGrade.forTotalPoints(threshold + 1)).isEqualTo(grade);
+        if (threshold > 0) {
+            assertThat(FarmGrade.forTotalPoints(threshold - 1)).isEqualTo(FarmGrade.values()[grade.ordinal() - 1]);
+        }
+    }
+
+    @Test
+    void spendingKeepsLifetimePointsAndGradeAndLaterEarningsAccumulate() {
+        var farm = new Farm(UUID.randomUUID(), "테스트");
+        farm.earnPoints(10_000);
+        farm.spendPoints(10_000);
+        assertThat(farm.getPoints()).isZero();
+        assertThat(farm.getTotalEarnedPoints()).isEqualTo(10_000);
+        assertThat(farm.getGrade()).isEqualTo(FarmGrade.TREE);
+        farm.earnPoints(5_000);
+        assertThat(farm.getPoints()).isEqualTo(5_000);
+        assertThat(farm.getTotalEarnedPoints()).isEqualTo(15_000);
+        assertThat(farm.getGrade()).isEqualTo(FarmGrade.FOREST);
+    }
+
+    @Test
+    void rejectsInvalidChangesWithoutPartialUpdates() {
+        var farm = new Farm(UUID.randomUUID(), "테스트");
+        farm.earnPoints(100);
+        assertThatThrownBy(() -> farm.earnPoints(0)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> farm.earnPoints(-1)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> farm.spendPoints(0)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> farm.spendPoints(-1)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> farm.spendPoints(101)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(farm.getPoints()).isEqualTo(100);
+        assertThat(farm.getTotalEarnedPoints()).isEqualTo(100);
+        assertThat(farm.getGrade()).isEqualTo(FarmGrade.SPROUT);
+    }
+
+    @Test
+    void overflowDoesNotPartiallyCreditPoints() {
+        var farm = new Farm(UUID.randomUUID(), "테스트");
+        farm.earnPoints(Long.MAX_VALUE);
+        farm.spendPoints(Long.MAX_VALUE);
+        assertThatThrownBy(() -> farm.earnPoints(1)).isInstanceOf(ArithmeticException.class);
+        assertThat(farm.getPoints()).isZero();
+        assertThat(farm.getTotalEarnedPoints()).isEqualTo(Long.MAX_VALUE);
+        assertThat(farm.getGrade()).isEqualTo(FarmGrade.PARADISE);
+    }
+}

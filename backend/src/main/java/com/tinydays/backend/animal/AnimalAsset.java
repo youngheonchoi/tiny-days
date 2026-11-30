@@ -22,6 +22,7 @@ public class AnimalAsset {
     @Column(name = "frame_count", nullable = false) private int frameCount;
     @Column(nullable = false) private int fps;
     @Column(name = "byte_size", nullable = false) private long byteSize;
+    @Column(name = "animation_json", columnDefinition = "text") private String animationJson;
     @Version private long version;
     @Column(name = "reg_dtm", nullable = false) private Instant createdAt;
     @Column(name = "mod_dtm", nullable = false) private Instant updatedAt;
@@ -47,4 +48,6 @@ public class AnimalAsset {
     public int getFrameCount() { return frameCount; }
     public int getFps() { return fps; }
     public long getByteSize() { return byteSize; }
+    public String getAnimationJson() { return animationJson; }
+    public void setAnimationJson(String json) { animationJson=json; }
 }

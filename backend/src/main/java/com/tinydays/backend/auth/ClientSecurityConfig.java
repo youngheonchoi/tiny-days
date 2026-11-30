@@ -19,10 +19,11 @@ public class ClientSecurityConfig {
  }
  @Bean @Order(1) SecurityFilterChain clientSecurity(HttpSecurity http,ClientAccountService accounts,@Value("${app.client.origins}")String origins)throws Exception{
   var cors=new CorsConfiguration();cors.setAllowedOrigins(Arrays.stream(origins.split(",")).map(String::strip).toList());cors.setAllowedMethods(List.of("GET","POST","OPTIONS"));cors.setAllowedHeaders(List.of("Content-Type","Authorization"));cors.setMaxAge(3600L);
+  cors.addAllowedOrigin("tiny-days://app");
   var source=new UrlBasedCorsConfigurationSource();source.registerCorsConfiguration("/api/client/**",cors);
   return http.securityMatcher("/api/client/**").cors(c->c.configurationSource(source)).csrf(c->c.disable())
    .sessionManagement(s->s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-   .authorizeHttpRequests(a->a.requestMatchers("/api/client/login-attempts","/api/client/login-attempts/*/exchange").permitAll().anyRequest().hasRole("MEMBER"))
+   .authorizeHttpRequests(a->a.requestMatchers("/api/client/weather","/api/client/login-attempts","/api/client/login-attempts/*/exchange").permitAll().anyRequest().hasRole("MEMBER"))
    .exceptionHandling(e->e.authenticationEntryPoint((req,res,ex)->res.setStatus(401)))
    .addFilterBefore(new ClientSessionFilter(accounts),UsernamePasswordAuthenticationFilter.class).build();
  }

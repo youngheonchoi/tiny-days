@@ -15,8 +15,9 @@ import java.nio.charset.StandardCharsets;
 public class ClientAccountService {
  private final MemberRepository members; private final MemberSocialRepository socials;
  private final ClientSessionRepository sessions; private final FarmRepository farms;
+ private final FarmTileService tiles;
  private final SecureRandom random=new SecureRandom();
- public ClientAccountService(MemberRepository m,MemberSocialRepository s,ClientSessionRepository c,FarmRepository f){members=m;socials=s;sessions=c;farms=f;}
+ public ClientAccountService(MemberRepository m,MemberSocialRepository s,ClientSessionRepository c,FarmRepository f,FarmTileService tiles){members=m;socials=s;sessions=c;farms=f;this.tiles=tiles;}
  public static String hash(String value){try{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));}catch(NoSuchAlgorithmException e){throw new IllegalStateException(e);}}
  @Transactional
  public UUID googleLogin(OidcUser user){
@@ -46,15 +47,28 @@ public class ClientAccountService {
  public String issueSession(UUID memberId){activeMember(memberId);byte[] bytes=new byte[32];random.nextBytes(bytes);String token=Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);sessions.saveAndFlush(new ClientSession(memberId,hash(token)));return token;}
  public Map<String,Object> profile(UUID memberId){
   var member=activeMember(memberId);var data=new LinkedHashMap<String,Object>();
-  data.put("authenticated",true);data.put("nickname",member.getNickname());data.put("farmName",farms.findByMemberId(memberId).map(Farm::getName).orElse(null));return data;
+  var farm=farms.findByMemberId(memberId);
+  data.put("authenticated",true);data.put("nickname",member.getNickname());
+  data.put("farmName",farm.map(Farm::getName).orElse(null));
+  data.put("farmGrade",farm.map(f->f.getGrade().name()).orElse(null));
+  data.put("farmGradeName",farm.map(f->f.getGrade().getDisplayName()).orElse(null));
+  data.put("points",farm.map(f->Long.toString(f.getPoints())).orElse(null));
+  data.put("totalEarnedPoints",farm.map(f->Long.toString(f.getTotalEarnedPoints())).orElse(null));
+  return data;
  }
  @Transactional
  public Map<String,Object> createFarm(UUID memberId,Map<String,String> form){
   // Lock the member row so duplicate submissions cannot create multiple farms.
   var member=members.lockById(memberId).filter(Member::isActive).orElseThrow(()->new ResponseStatusException(HttpStatus.UNAUTHORIZED));
   String name=form.getOrDefault("name","").strip();
-  if(name.isEmpty()||name.length()>20||name.codePoints().anyMatch(Character::isISOControl))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"농장 이름은 1~20자로 입력해주세요.");
-  if(farms.findByMemberId(member.getId()).isEmpty())farms.saveAndFlush(new Farm(member.getId(),name));
+  if(name.isEmpty()||name.length()>10||name.codePoints().anyMatch(Character::isISOControl))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"농장 이름은 1~10자로 입력해주세요.");
+  if(farms.findByMemberId(member.getId()).isEmpty()){
+   if(farms.existsByName(name))throw new ResponseStatusException(HttpStatus.CONFLICT,"이미 사용 중인 농장명입니다.");
+   Farm farm;
+   try{farm=farms.saveAndFlush(new Farm(member.getId(),name));}
+   catch(org.springframework.dao.DataIntegrityViolationException exception){throw new ResponseStatusException(HttpStatus.CONFLICT,"이미 사용 중인 농장명입니다.");}
+   tiles.grantDefault(farm);
+  }
   return profile(memberId);
  }
  @Transactional

@@ -43,6 +43,7 @@ small { display: block; margin-top: 6px; }
 .form-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 16px; }
 .sprite-preview { display: block; max-width: 128px; max-height: 128px; width: auto; height: auto; image-rendering: pixelated; border: 1px solid #ddd; background: repeating-conic-gradient(#eee 0 25%, #fff 0 50%) 0 / 16px 16px; }
 .preview-status { max-width: 160px; }
+.animal-clip-select { display: block; max-width: 160px; margin: 8px 0; }
 .danger-zone { margin-top: 48px; border-top: 1px solid #ddd; padding-top: 12px; }
 .danger { color: #a31919; }
 @media (max-width: 800px) { .sidebar { width: 165px; padding: 20px 12px; } .app > main { padding: 24px 16px; } .form-grid { grid-template-columns: repeat(2, 1fr); } }

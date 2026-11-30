@@ -45,24 +45,24 @@ public class WorldAssetAdminController {
             UUID id = service.create(section, form); redirect.addFlashAttribute("message", "등록했습니다. PNG 에셋을 추가해주세요.");
             return "redirect:/admin/" + section + "/" + id;
         } catch (IllegalArgumentException exception) { model.addAttribute("error", exception.getMessage()); }
-        catch (DataIntegrityViolationException exception) { model.addAttribute("error", "이미 사용 중인 코드입니다."); }
+        catch (DataIntegrityViolationException exception) { model.addAttribute("error", "코드 또는 기본 제공 타일 설정이 다른 요청과 충돌했습니다. 새로고침해주세요."); }
         common(section, model); model.addAttribute("editing", false); model.addAttribute("form", form);
         return "admin/world/edit";
     }
     @GetMapping("/{id}") String detail(@PathVariable String section, @PathVariable UUID id, Model model) {
         var item = service.get(section, id);
         model.addAttribute("form", Map.of("code", item.getCode(), "name", item.getName(), "description", item.getDescription(),
-            "active", Boolean.toString(item.isActive()), "version", Long.toString(item.getVersion())));
+            "active", Boolean.toString(item.isActive()), "defaultTile", Boolean.toString(item.isDefaultTile()), "version", Long.toString(item.getVersion())));
         return detailModel(section, id, model);
     }
     private String detailModel(String section, UUID id, Model model) {
         common(section, model); model.addAttribute("editing", true);
         var item = service.get(section, id); model.addAttribute("item", item);
         if (!model.containsAttribute("assetForm")) model.addAttribute("assetForm", Map.of(
-            "frameWidth", item.getFrameWidth() == null ? "32" : item.getFrameWidth().toString(),
-            "frameHeight", item.getFrameHeight() == null ? "32" : item.getFrameHeight().toString(),
+            "frameWidth", item.getFrameWidth() == null ? (section.equals("maps") ? "64" : "32") : item.getFrameWidth().toString(),
+            "frameHeight", item.getFrameHeight() == null ? (section.equals("maps") ? "3" : "32") : item.getFrameHeight().toString(),
             "frameCount", item.getFrameCount() == null ? "1" : item.getFrameCount().toString(),
-            "fps", item.getFps() == null ? "6" : item.getFps().toString()));
+            "fps", item.getFps() == null ? (section.equals("maps") ? "1" : "6") : item.getFps().toString()));
         return "admin/world/edit";
     }
     @PostMapping("/{id}") String update(@PathVariable String section, @PathVariable UUID id, @RequestParam Map<String, String> form, Model model, RedirectAttributes redirect) {
@@ -71,6 +71,7 @@ public class WorldAssetAdminController {
             return "redirect:/admin/" + section + "/" + id;
         } catch (IllegalArgumentException exception) { model.addAttribute("error", exception.getMessage()); }
         catch (ObjectOptimisticLockingFailureException exception) { model.addAttribute("error", "다른 창에서 변경되었습니다. 새로고침해주세요."); }
+        catch (DataIntegrityViolationException exception) { model.addAttribute("error", "기본 제공 타일 설정이 다른 요청과 충돌했습니다. 새로고침해주세요."); }
         model.addAttribute("form", form); return detailModel(section, id, model);
     }
     @PostMapping("/{id}/asset") String upload(@PathVariable String section, @PathVariable UUID id, @RequestParam Map<String, String> form,
@@ -85,6 +86,11 @@ public class WorldAssetAdminController {
         return ResponseEntity.ok().contentType(MediaType.IMAGE_PNG).cacheControl(CacheControl.noStore()).body(service.image(section, id));
     }
     @PostMapping("/{id}/delete") String delete(@PathVariable String section, @PathVariable UUID id, RedirectAttributes redirect) {
-        service.delete(section, id); redirect.addFlashAttribute("message", "삭제했습니다."); return "redirect:/admin/" + section;
+        try { service.delete(section, id); }
+        catch (IllegalArgumentException | DataIntegrityViolationException exception) {
+            redirect.addFlashAttribute("error", "사용자가 보유한 타일은 삭제할 수 없습니다.");
+            return "redirect:/admin/" + section + "/" + id;
+        }
+        redirect.addFlashAttribute("message", "삭제했습니다."); return "redirect:/admin/" + section;
     }
 }

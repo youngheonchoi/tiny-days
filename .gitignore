@@ -4,6 +4,7 @@ node_modules/
 /release/
 .vite/
 coverage/
+/output/qa/
 *.tsbuildinfo
 
 # Spring Boot / Gradle output

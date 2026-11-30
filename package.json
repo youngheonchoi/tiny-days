@@ -33,7 +33,8 @@
     ],
     "asar": true,
     "win": {
-      "target": "nsis"
+      "target": "nsis",
+      "icon": "electron/assets/app.ico"
     },
     "nsis": {
       "oneClick": false,

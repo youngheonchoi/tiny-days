@@ -15,11 +15,14 @@ import java.util.*;
 @Transactional(readOnly = true)
 public class WorldAssetService {
     private static final Logger log = LoggerFactory.getLogger(WorldAssetService.class);
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
     private final WorldAssetRepository repository;
     private final AnimalAssetStorage storage;
     private final PngSpriteValidator validator;
-    public WorldAssetService(WorldAssetRepository repository, AnimalAssetStorage storage, PngSpriteValidator validator) {
+    private final com.tinydays.backend.farm.FarmInventoryRepository inventory;
+    public WorldAssetService(WorldAssetRepository repository, AnimalAssetStorage storage, PngSpriteValidator validator, com.tinydays.backend.farm.FarmInventoryRepository inventory, org.springframework.jdbc.core.JdbcTemplate jdbc) {
         this.repository = repository; this.storage = storage; this.validator = validator;
+        this.inventory = inventory; this.jdbc = jdbc;
     }
     public static String typeFor(String section) {
         return switch (section) {
@@ -39,8 +42,22 @@ public class WorldAssetService {
         String code = FormValues.text(form, "code", "코드", 2, 50).toLowerCase(Locale.ROOT);
         if (!code.matches("[a-z][a-z0-9_-]{1,49}")) throw new IllegalArgumentException("코드는 영문 소문자로 시작하고 영문·숫자·밑줄·하이픈만 사용할 수 있습니다.");
         if (repository.existsByTypeAndCode(type, code)) throw new IllegalArgumentException("이미 사용 중인 코드입니다.");
-        return repository.saveAndFlush(new WorldAsset(type, code, FormValues.text(form, "name", "이름", 1, 80),
-            FormValues.text(form, "description", "설명", 0, 1000), "true".equals(form.get("active")))).getId();
+        var asset=new WorldAsset(type, code, FormValues.text(form, "name", "이름", 1, 80),
+            FormValues.text(form, "description", "설명", 0, 1000), "true".equals(form.get("active")));
+        selectDefault(asset, "maps".equals(section) && "true".equals(form.get("defaultTile")));
+        repository.saveAndFlush(asset);
+        String detailTable = type.equals("STRUCTURE") ? "gm_decoration_object" : "gm_floor_object";
+        jdbc.update("INSERT INTO " + detailTable + " (item_id) VALUES (?)", asset.getId());
+        return asset.getId();
+    }
+    private void selectDefault(WorldAsset asset, boolean selected) {
+        if(selected) {
+            repository.findByDefaultTileTrue().filter(previous -> !previous.getId().equals(asset.getId())).ifPresent(previous -> {
+                previous.setDefaultTile(false);
+                repository.flush();
+            });
+        }
+        asset.setDefaultTile(selected);
     }
     private void checkVersion(WorldAsset asset, Map<String, String> form) {
         try { if (asset.getVersion() == Long.parseLong(form.getOrDefault("version", ""))) return; }
@@ -51,6 +68,7 @@ public class WorldAssetService {
     public void update(String section, UUID id, Map<String, String> form) {
         var asset = get(section, id); checkVersion(asset, form);
         asset.update(FormValues.text(form, "name", "이름", 1, 80), FormValues.text(form, "description", "설명", 0, 1000), "true".equals(form.get("active")));
+        selectDefault(asset, "maps".equals(section) && "true".equals(form.get("defaultTile")));
         repository.flush();
     }
     @Transactional
@@ -75,6 +93,7 @@ public class WorldAssetService {
     @Transactional
     public void delete(String section, UUID id) {
         var asset = get(section, id);
+        if (inventory.existsByWorldAssetId(id)) throw new IllegalArgumentException("사용자가 보유한 타일은 삭제할 수 없습니다. 사용 여부를 변경해주세요.");
         String key = asset.getObjectKey();
         repository.delete(asset); repository.flush();
         if (key != null) TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {

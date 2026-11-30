@@ -28,13 +28,15 @@ public class MemberAdminController {
     }
     @GetMapping("/{id}") String detail(@PathVariable UUID id, Model model) {
         var member = service.get(id); model.addAttribute("member", member);
-        model.addAttribute("form", Map.of("nickname", member.getNickname(), "status", member.isActive() ? "ACTIVE" : "SUSPENDED", "version", Long.toString(member.getVersion())));
+        var farm = service.getFarm(id).orElse(null); model.addAttribute("farm", farm);
+        model.addAttribute("form", Map.of("farmName", farm == null ? "" : farm.getName(), "farmVersion", farm == null ? "" : Long.toString(farm.getVersion()), "status", member.isActive() ? "ACTIVE" : "SUSPENDED", "version", Long.toString(member.getVersion())));
         return "admin/members/detail";
     }
     @PostMapping("/{id}") String update(@PathVariable UUID id, @RequestParam Map<String, String> form, Model model, RedirectAttributes redirect) {
         try { service.update(id, form); redirect.addFlashAttribute("message", "사용자 정보를 저장했습니다."); return "redirect:/admin/members/" + id; }
         catch (IllegalArgumentException exception) { model.addAttribute("error", exception.getMessage()); }
         catch (ObjectOptimisticLockingFailureException exception) { model.addAttribute("error", "다른 창에서 변경되었습니다. 새로고침해주세요."); }
-        model.addAttribute("member", service.get(id)); model.addAttribute("form", form); return "admin/members/detail";
+        catch (org.springframework.dao.DataIntegrityViolationException exception) { model.addAttribute("error", "이미 사용 중인 농장명입니다."); }
+        model.addAttribute("member", service.get(id)); model.addAttribute("farm", service.getFarm(id).orElse(null)); model.addAttribute("form", form); return "admin/members/detail";
     }
 }

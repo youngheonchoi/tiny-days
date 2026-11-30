@@ -9,7 +9,6 @@ export class FarmScene extends Phaser.Scene {
   private clouds: Phaser.GameObjects.Graphics[] = [];
   private quokka!: Phaser.GameObjects.Container;
   private sign!: FarmSign;
-  private grass!: Phaser.GameObjects.Graphics;
   private bubble!: Phaser.GameObjects.Text;
   private direction = 1;
   private fedUntil = 0;
@@ -25,7 +24,6 @@ export class FarmScene extends Phaser.Scene {
       cloud.setScale(index === 0 ? 1 : 0.75).setAlpha(0.85);
       return cloud;
     });
-    this.grass = this.add.graphics();
     this.sign = new FarmSign(this, '작은 농장');
     window.desktop?.getFarmName().then(name => { if (name && this.sys.isActive()) this.sign.setFarmName(name); }).catch(() => {});
     const body = this.add.graphics();
@@ -59,8 +57,10 @@ export class FarmScene extends Phaser.Scene {
         const bounds = element.getBoundingClientRect();
         return pointer.x >= bounds.left && pointer.x <= bounds.right && pointer.y >= bounds.top && pointer.y <= bounds.bottom;
       });
-      const adjusting = document.querySelector('.farm-shell')?.getAttribute('data-adjusting') === 'true';
-      window.desktop?.setClickThrough(!interactive && !overControl && !adjusting);
+      const shell = document.querySelector('.farm-shell');
+      const adjusting = shell?.getAttribute('data-adjusting') === 'true';
+      const decorating = shell?.getAttribute('data-decorating') === 'true';
+      window.desktop?.setClickThrough(!interactive && !overControl && !adjusting && !decorating);
     });
     const leave = () => { this.hovering = false; window.desktop?.setClickThrough(true); };
     this.game.canvas.addEventListener('mouseleave', leave);
@@ -74,16 +74,6 @@ export class FarmScene extends Phaser.Scene {
     this.sign.layout(height);
     for (const cloud of this.clouds) {
       if (cloud.x > width + 20) cloud.x = -20;
-    }
-    // Leave the base transparent so the taskbar itself becomes the floor.
-    this.grass.clear();
-    for (let x = 20, tuft = 0; x < width - 16; x += 38 + (tuft % 3) * 9, tuft++) {
-      const tip = height - 4 - (tuft % 3);
-      this.grass.fillStyle(tuft % 2 ? 0x7f9e61 : 0x6e8e52);
-      this.grass.fillTriangle(x - 4, height, x - 6, tip + 1, x, height);
-      this.grass.fillTriangle(x - 1, height, x + 1, tip - 2, x + 3, height);
-      this.grass.fillStyle(0x9ab67a);
-      this.grass.fillTriangle(x + 1, height, x + 6, tip, x + 4, height);
     }
     this.quokka.y = height - FOOT_OFFSET;
     this.quokka.x = Phaser.Math.Clamp(this.quokka.x, EDGE_MARGIN, Math.max(EDGE_MARGIN, width - EDGE_MARGIN));

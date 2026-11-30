@@ -5,16 +5,17 @@ import java.time.Instant;
 import java.util.UUID;
 
 @Entity
-@Table(name = "gm_world_asset", uniqueConstraints = {
+@Table(name = "gm_item", uniqueConstraints = {
     @UniqueConstraint(name = "uq_gm_world_asset_asset_type_code", columnNames = {"asset_type", "code"}),
     @UniqueConstraint(name = "uq_gm_world_asset_object_key", columnNames = "object_key")})
 public class WorldAsset {
-    @Id @Column(name = "world_asset_id", nullable = false) private UUID id;
+    @Id @Column(name = "item_id", nullable = false) private UUID id;
     @Column(name = "asset_type", nullable = false, length = 16) private String type;
     @Column(nullable = false, length = 50) private String code;
     @Column(nullable = false, length = 80) private String name;
     @Column(nullable = false, length = 1000) private String description;
     @Column(nullable = false) private boolean active;
+    @Column(name="default_tile") private Boolean defaultTile;
     @Column(name = "object_key", length = 240) private String objectKey;
     @Column(name = "image_width") private Integer imageWidth;
     @Column(name = "image_height") private Integer imageHeight;
@@ -44,6 +45,8 @@ public class WorldAsset {
     public String getName() { return name; }
     public String getDescription() { return description; }
     public boolean isActive() { return active; }
+    public boolean isDefaultTile() { return Boolean.TRUE.equals(defaultTile); }
+    public void setDefaultTile(boolean selected) { defaultTile=selected ? Boolean.TRUE : null; }
     public String getObjectKey() { return objectKey; }
     public Integer getImageWidth() { return imageWidth; }
     public Integer getImageHeight() { return imageHeight; }

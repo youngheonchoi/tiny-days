@@ -19,8 +19,12 @@ public class AnimalService {
     private final AnimalAssetRepository assets;
     private final AnimalAssetStorage storage;
     private final PngSpriteValidator validator;
-    public AnimalService(AnimalRepository animals, AnimalAssetRepository assets, AnimalAssetStorage storage, PngSpriteValidator validator) {
+    private final AnimalAnimationJson animationJson;
+    private final FarmAnimalRepository ownedAnimals;
+    public AnimalService(AnimalRepository animals, AnimalAssetRepository assets, AnimalAssetStorage storage, PngSpriteValidator validator, AnimalAnimationJson animationJson, FarmAnimalRepository ownedAnimals) {
         this.animals = animals; this.assets = assets; this.storage = storage; this.validator = validator;
+        this.animationJson=animationJson;
+        this.ownedAnimals=ownedAnimals;
     }
     public Animal get(UUID id) { return animals.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND)); }
     public AnimalAsset getAsset(UUID id) { return assets.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND)); }
@@ -53,11 +57,27 @@ public class AnimalService {
         AnimalAction action;
         try { action = AnimalAction.valueOf(form.getOrDefault("action", "")); }
         catch (IllegalArgumentException exception) { throw new IllegalArgumentException("올바른 행동을 선택해주세요."); }
+        if(action==AnimalAction.SHEET) throw new IllegalArgumentException("통합 시트는 PNG + JSON 업로드를 사용해주세요.");
         int fw = FormValues.number(form, "frameWidth", "프레임 너비", 1, 2048);
         int fh = FormValues.number(form, "frameHeight", "프레임 높이", 1, 2048);
         int count = FormValues.number(form, "frameCount", "프레임 수", 1, 256);
         int fps = FormValues.number(form, "fps", "FPS", 1, 30);
         var image = validator.validate(file, fw, fh, count);
+        storeAsset(animalId,stage,action,image,fw,fh,count,fps,null);
+    }
+
+    @Transactional
+    public void uploadSheet(UUID animalId, Map<String,String> form, MultipartFile file, MultipartFile json) {
+        get(animalId);
+        int stage=FormValues.number(form,"stage","성장 단계",1,3);
+        var layout=animationJson.parse(json,file);
+        var image=validator.validate(file,layout.width(),layout.height(),1);
+        layout.validateImage((int)image.get("width"),(int)image.get("height"));
+        storeAsset(animalId,stage,AnimalAction.SHEET,image,layout.width(),layout.height(),1,1,layout.json());
+    }
+
+    private void storeAsset(UUID animalId, int stage, AnimalAction action, Map<String,Object> image,
+                            int fw, int fh, int count, int fps, String json) {
         var asset = assets.findByAnimalIdAndGrowthStageAndAction(animalId, stage, action)
             .orElseGet(() -> new AnimalAsset(animalId, stage, action));
         String oldKey = asset.getObjectKey();
@@ -72,6 +92,7 @@ public class AnimalService {
         });
         storage.upload(key, bytes);
         asset.replace(key, (int) image.get("width"), (int) image.get("height"), fw, fh, count, fps, bytes.length);
+        asset.setAnimationJson(json);
         assets.saveAndFlush(asset);
     }
 
@@ -85,6 +106,7 @@ public class AnimalService {
     @Transactional
     public void deleteAnimal(UUID id) {
         var animal = get(id);
+        if(ownedAnimals.existsByAnimalId(id)) throw new IllegalArgumentException("사용자가 보유한 동물은 삭제할 수 없습니다. 사용 설정을 해제해주세요.");
         var files = assets.findByAnimalIdOrderByGrowthStageAscActionAsc(id);
         assets.deleteAll(files); assets.flush(); animals.delete(animal); animals.flush();
         deleteAfterCommit(files.stream().map(AnimalAsset::getObjectKey).toList());

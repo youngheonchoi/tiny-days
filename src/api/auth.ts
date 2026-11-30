@@ -1,5 +1,5 @@
-export type Profile = { authenticated: boolean; nickname?: string; farmName?: string | null };
-export type AuthOperation = 'state' | 'login' | 'poll' | 'cancel' | 'farm-name' | 'logout';
+export type Profile = { authenticated: boolean; nickname?: string; farmName?: string | null; farmGrade?: string | null; farmGradeName?: string | null; points?: string | null; totalEarnedPoints?: string | null };
+export type AuthOperation = 'state' | 'login' | 'poll' | 'cancel' | 'farm-name' | 'logout' | 'floor' | 'tiles' | 'equip-tile' | 'decorations' | 'decoration-image' | 'inventory-image' | 'place-decoration' | 'move-decoration' | 'remove-decoration' | 'shelter-animals' | 'shelter-animal-image' | 'adopt-animal' | 'owned-animals' | 'owned-animal-image';
 export type PollResult = { pending: boolean; profile?: Profile };
 const base = ((import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api').replace(/\/$/, '') + '/client');
 let token = sessionStorage.getItem('tiny-days-session');
@@ -42,6 +42,20 @@ async function webAuth(operation: AuthOperation, payload: Record<string, string>
     token = result.token; sessionStorage.setItem('tiny-days-session', token!); attempt = null;
     return {pending: false, profile: await request('/me', undefined, true)};
   }
+  if (operation === 'owned-animals') return request('/farm/animals', undefined, true);
+  if (operation === 'owned-animal-image') return request('/farm/animals/' + encodeURIComponent(payload.id) + '/image', undefined, true);
+  if (operation === 'adopt-animal') return request('/shelter/animals/' + encodeURIComponent(payload.id) + '/adopt', {}, true);
+  if (operation === 'shelter-animals') return request('/shelter/animals', undefined, true);
+  if (operation === 'shelter-animal-image') return request('/shelter/animals/' + encodeURIComponent(payload.id) + '/image', undefined, true);
+  if (operation === 'decorations') return request('/farm/decorations', undefined, true);
+  if (operation === 'inventory-image') return request('/farm/inventory/' + encodeURIComponent(payload.id) + '/image', undefined, true);
+  if (operation === 'decoration-image') return request('/farm/decorations/items/' + encodeURIComponent(payload.id) + '/image', undefined, true);
+  if (operation === 'place-decoration') return request('/farm/decorations', {id: payload.id, itemId: payload.itemId, position: Number(payload.position)}, true);
+  if (operation === 'move-decoration') return request('/farm/decorations/' + encodeURIComponent(payload.id) + '/move', {position: Number(payload.position), version: Number(payload.version)}, true);
+  if (operation === 'remove-decoration') return request('/farm/decorations/' + encodeURIComponent(payload.id) + '/remove', {version: Number(payload.version)}, true);
+  if (operation === 'floor') return request('/floor', undefined, true);
+  if (operation === 'tiles') return request('/farm/tiles', undefined, true);
+  if (operation === 'equip-tile') return request('/farm/tiles/' + encodeURIComponent(payload.id) + '/equip', {}, true);
   if (operation === 'farm-name') return request('/farm', {name: payload.name}, true);
   if (operation === 'cancel') { attempt = null; return null; }
   if (operation === 'logout') { try { if (token) await request('/logout', {}, true); } finally { token = null; attempt = null; sessionStorage.removeItem('tiny-days-session'); } return null; }
