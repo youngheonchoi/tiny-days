@@ -1,0 +1,11 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"><head th:replace="~{admin/fragments/layout :: head('관리자 관리')}"></head><body class="app"><aside th:replace="~{admin/fragments/layout :: sidebar('accounts')}"></aside><main>
+<div class="toolbar"><h1>관리자 관리</h1><a class="button" th:href="@{/admin/accounts/new}">관리자 등록</a></div>
+<p class="notice" role="status" th:if="${message}" th:text="${message}"></p>
+<form class="search" method="get" th:action="@{/admin/accounts}"><label for="keyword">관리자 검색</label><input id="keyword" name="keyword" maxlength="80" th:value="${keyword}" placeholder="아이디 또는 이름"><button>검색</button><a th:href="@{/admin/accounts}">초기화</a></form>
+<p class="muted">등록 관리자 <span th:text="${accounts.totalElements}"></span>명</p>
+<div class="table-wrap"><table><thead><tr><th>아이디</th><th>이름</th><th>사용 상태</th><th>마지막 로그인 (한국 시간)</th><th>관리</th></tr></thead><tbody>
+<tr th:each="account : ${accounts}"><td th:text="${account.loginId}"></td><td th:text="${account.displayName}"></td><td th:text="${account.active ? '사용' : '중지'}"></td><td th:text="${account.lastLoginAt == null ? '기록 없음' : #temporals.format(account.lastLoginAt.atZone(T(java.time.ZoneId).of('Asia/Seoul')), 'yyyy-MM-dd HH:mm')}"></td><td><a th:href="@{/admin/accounts/{id}(id=${account.id})}">상세 / 수정</a></td></tr>
+<tr th:if="${accounts.empty}"><td colspan="5" class="empty">등록된 관리자가 없습니다.</td></tr></tbody></table></div>
+<nav class="pagination" aria-label="관리자 목록 페이지"><a th:if="${accounts.hasPrevious()}" th:href="@{/admin/accounts(keyword=${keyword},page=${accounts.number - 1})}">이전</a><span th:text="${accounts.number + 1} + ' / ' + ${accounts.totalPages == 0 ? 1 : accounts.totalPages}"></span><a th:if="${accounts.hasNext()}" th:href="@{/admin/accounts(keyword=${keyword},page=${accounts.number + 1})}">다음</a></nav>
+</main></body></html>

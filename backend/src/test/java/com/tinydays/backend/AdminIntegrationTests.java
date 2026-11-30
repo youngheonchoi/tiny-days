@@ -1,0 +1,499 @@
+package com.tinydays.backend;
+
+import com.tinydays.backend.admin.*;
+import com.tinydays.backend.animal.*;
+import com.tinydays.backend.storage.*;
+import com.tinydays.backend.world.*;
+import com.tinydays.backend.member.*;
+import com.tinydays.backend.auth.*;
+import com.tinydays.backend.farm.*;
+import org.springframework.security.oauth2.core.oidc.OidcIdToken;
+import org.springframework.security.oauth2.core.oidc.user.*;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import java.time.Instant;
+import org.junit.jupiter.api.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.util.*;
+import static org.assertj.core.api.Assertions.*;
+import static org.hamcrest.Matchers.containsString;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestBuilders.formLogin;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+class AdminIntegrationTests {
+    private static final String LOGIN = "test-admin";
+    private static final String PASSWORD = "Local-test-password-123!";
+    @Autowired WorldAssetRepository worldAssets;
+    @Autowired WorldAssetService worldService;
+    @Autowired MemberRepository members;
+    @Autowired ClientAccountService clientAccounts;
+    @Autowired DesktopLoginService desktopLogins;
+    @Autowired ClientSessionRepository clientSessions;
+    @Autowired MemberSocialRepository socials;
+    @Autowired FarmRepository farms;
+    @Autowired MockMvc mvc;
+    @Autowired AdminAccountRepository admins;
+    @Autowired AnimalRepository animals;
+    @Autowired AnimalAssetRepository assets;
+    @Autowired AnimalService service;
+    @Autowired AdminAccountService adminService;
+    @Autowired PasswordEncoder encoder;
+    @MockitoBean AnimalAssetStorage storage;
+
+    @BeforeEach void prepare() {
+        farms.deleteAll(); clientSessions.deleteAll(); socials.deleteAll();
+        worldAssets.deleteAll(); members.deleteAll();
+        assets.deleteAll(); animals.deleteAll(); admins.deleteAll();
+        admins.saveAndFlush(new AdminAccount(LOGIN, encoder.encode(PASSWORD), "테스트 관리자"));
+    }
+
+    @Test void loginAndEmptyDashboardRender() throws Exception {
+        mvc.perform(get("/admin/login")).andExpect(status().isOk()).andExpect(content().string(containsString("관리자 로그인")));
+        var login = mvc.perform(formLogin("/admin/login").user("loginId", LOGIN).password(PASSWORD))
+            .andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/admin")).andReturn();
+        var session = (org.springframework.mock.web.MockHttpSession) login.getRequest().getSession(false);
+        mvc.perform(get("/admin").session(session)).andExpect(status().isOk())
+            .andExpect(content().string(containsString("동물 에셋 관리")))
+            .andExpect(content().string(containsString("<main><h1>대시보드</h1></main>")));
+        mvc.perform(post("/admin/logout").session(session).with(csrf())).andExpect(redirectedUrl("/admin/login?logout"));
+    }
+
+    @Test void pagesAndFilesRequireAdminAndMutationsRequireCsrf() throws Exception {
+        mvc.perform(get("/admin/animals")).andExpect(status().is3xxRedirection());
+        mvc.perform(get("/admin/animals/assets/" + UUID.randomUUID() + "/image")).andExpect(status().is3xxRedirection());
+        mvc.perform(get("/admin/animals").with(user("member").roles("USER"))).andExpect(status().isForbidden());
+        mvc.perform(post("/admin/animals").with(user(LOGIN).roles("ADMIN")).param("code", "quokka").param("name", "쿼카")).andExpect(status().isForbidden());
+        assertThat(animals.count()).isZero();
+        mvc.perform(get("/api/unimplemented").with(user(LOGIN).roles("ADMIN"))).andExpect(status().isForbidden());
+    }
+
+    @Test void removedAdminSessionIsRejected() throws Exception {
+        admins.deleteAll();
+        mvc.perform(get("/admin/animals").with(user(LOGIN).roles("ADMIN")))
+            .andExpect(redirectedUrl("/admin/login?expired"));
+    }
+
+    @Test void createsSearchesAndUpdatesAnimalWithoutDto() throws Exception {
+        mvc.perform(get("/admin/animals/new").with(user(LOGIN).roles("ADMIN"))).andExpect(status().isOk());
+        var result = mvc.perform(post("/admin/animals").with(user(LOGIN).roles("ADMIN")).with(csrf())
+            .param("code", "quokka").param("name", "쿼카").param("description", "작은 쿼카").param("active", "true"))
+            .andExpect(status().is3xxRedirection()).andReturn();
+        var animal = animals.findAll().getFirst();
+        mvc.perform(get(result.getResponse().getRedirectedUrl()).with(user(LOGIN).roles("ADMIN")))
+            .andExpect(status().isOk()).andExpect(content().string(containsString("에셋 등록 / 교체")));
+        mvc.perform(get("/admin/animals").param("keyword", "쿼카").with(user(LOGIN).roles("ADMIN")))
+            .andExpect(status().isOk()).andExpect(content().string(containsString("quokka")));
+        mvc.perform(post("/admin/animals/" + animal.getId()).with(user(LOGIN).roles("ADMIN")).with(csrf())
+            .param("name", "쿼카 수정").param("description", "").param("version", Long.toString(animal.getVersion())))
+            .andExpect(status().is3xxRedirection());
+        assertThat(service.get(animal.getId()).getName()).isEqualTo("쿼카 수정");
+        assertThat(service.get(animal.getId()).isActive()).isFalse();
+        mvc.perform(post("/admin/animals").with(user(LOGIN).roles("ADMIN")).with(csrf()).param("code", "quokka").param("name", "중복"))
+            .andExpect(status().isOk()).andExpect(content().string(containsString("이미 사용 중인 동물 코드")));
+    }
+
+    @Test void uploadsPreviewsReplacesAndDeletesSprites() throws Exception {
+        UUID animalId = createAnimal("quokka");
+        upload(animalId, png(), "4").andExpect(status().is3xxRedirection());
+        var first = assets.findAll().getFirst();
+        assertThat(first.getFrameCount()).isEqualTo(4);
+        assertThat(first.getImageWidth()).isEqualTo(64);
+        when(storage.read(first.getObjectKey())).thenReturn(png().getBytes());
+        mvc.perform(get("/admin/animals/assets/" + first.getId() + "/image").with(user(LOGIN).roles("ADMIN")))
+            .andExpect(status().isOk()).andExpect(content().contentType("image/png"));
+        mvc.perform(get("/admin/animals/" + animalId).with(user(LOGIN).roles("ADMIN")))
+            .andExpect(status().isOk()).andExpect(content().string(containsString("sprite-preview")));
+        upload(animalId, png(), "4").andExpect(status().is3xxRedirection());
+        var replacement = assets.findAll().getFirst();
+        assertThat(assets.count()).isEqualTo(1);
+        assertThat(replacement.getObjectKey()).isNotEqualTo(first.getObjectKey());
+        verify(storage).delete(first.getObjectKey());
+        mvc.perform(post("/admin/animals/" + animalId + "/assets/" + replacement.getId() + "/delete")
+            .with(user(LOGIN).roles("ADMIN")).with(csrf())).andExpect(status().is3xxRedirection());
+        assertThat(assets.count()).isZero();
+        verify(storage).delete(replacement.getObjectKey());
+    }
+
+    @Test void rejectsInvalidFileAndGridBeforeUploading() throws Exception {
+        UUID id = createAnimal("quokka");
+        upload(id, new MockMultipartFile("file", "fake.png", "image/png", "not a PNG".getBytes()), "1")
+            .andExpect(flash().attribute("assetError", containsString("PNG")));
+        upload(id, png(), "5").andExpect(flash().attribute("assetError", containsString("프레임")));
+        assertThat(assets.count()).isZero();
+        verifyNoInteractions(storage);
+    }
+
+    @Test void failedStorageUploadPreservesExistingAsset() throws Exception {
+        UUID id = createAnimal("quokka");
+        upload(id, png(), "4");
+        String original = assets.findAll().getFirst().getObjectKey();
+        doThrow(new StorageException()).when(storage).upload(anyString(), any(byte[].class));
+        upload(id, png(), "4").andExpect(flash().attribute("assetError", containsString("저장소")));
+        assertThat(assets.findAll().getFirst().getObjectKey()).isEqualTo(original);
+        verify(storage, never()).delete(original);
+        verify(storage).delete(argThat(key -> !key.equals(original)));
+    }
+
+    @Test void cannotDeleteAnotherAnimalsAssetAndCanDeleteOwnAnimal() throws Exception {
+        UUID first = createAnimal("quokka"), second = createAnimal("rabbit");
+        upload(first, png(), "4");
+        UUID assetId = assets.findAll().getFirst().getId();
+        mvc.perform(post("/admin/animals/" + second + "/assets/" + assetId + "/delete").with(user(LOGIN).roles("ADMIN")).with(csrf()))
+            .andExpect(status().isNotFound());
+        assertThat(assets.count()).isEqualTo(1);
+        mvc.perform(post("/admin/animals/" + first + "/delete").with(user(LOGIN).roles("ADMIN")).with(csrf()))
+            .andExpect(status().is3xxRedirection());
+        assertThat(assets.count()).isZero();
+        assertThat(animals.existsById(first)).isFalse();
+    }
+
+    @Test void bootstrapNeverOverwritesExistingAdmin() {
+        String hash = admins.findByLoginId(LOGIN).orElseThrow().getPasswordHash();
+        adminService.bootstrap(LOGIN, "Different-password-123!", "변경 시도");
+        assertThat(admins.findByLoginId(LOGIN).orElseThrow().getPasswordHash()).isEqualTo(hash);
+        admins.deleteAll();
+        adminService.bootstrap("initial-admin", PASSWORD, "초기 관리자");
+        var admin = admins.findByLoginId("initial-admin").orElseThrow();
+        assertThat(encoder.matches(PASSWORD, admin.getPasswordHash())).isTrue();
+        assertThat(admin.getPasswordHash()).isNotEqualTo(PASSWORD);
+    }
+
+
+    @Test void addedMenusRequireAdminAndCsrf() throws Exception {
+        for (String section : List.of("structures", "maps", "members")) {
+            String url = "/admin/" + section;
+            mvc.perform(get(url)).andExpect(status().is3xxRedirection());
+            mvc.perform(get(url).with(user("member").roles("USER"))).andExpect(status().isForbidden());
+            mvc.perform(get(url).with(user(LOGIN).roles("ADMIN"))).andExpect(status().isOk());
+            mvc.perform(post(section.equals("members") ? url + "/" + UUID.randomUUID() : url)
+                .with(user(LOGIN).roles("ADMIN"))).andExpect(status().isForbidden());
+        }
+        mvc.perform(get("/admin").with(user(LOGIN).roles("ADMIN"))).andExpect(content().string(containsString("구조물 관리")))
+            .andExpect(content().string(containsString("맵 관리"))).andExpect(content().string(containsString("사용자 관리")));
+        mvc.perform(get("/admin/structures/" + UUID.randomUUID() + "/image")).andExpect(status().is3xxRedirection());
+    }
+
+    @Test void createsEditsSearchesAndDeletesStructureAndTile() throws Exception {
+        for (String section : List.of("structures", "maps")) {
+            String base = "/admin/" + section;
+            mvc.perform(get(base + "/new").with(user(LOGIN).roles("ADMIN"))).andExpect(status().isOk());
+            mvc.perform(post(base).with(user(LOGIN).roles("ADMIN")).with(csrf()).param("code", "wooden_asset")
+                .param("name", "나무 에셋").param("active", "true")).andExpect(status().is3xxRedirection());
+            var item = worldAssets.findAll().stream().filter(a -> a.getType().equals(WorldAssetService.typeFor(section))).findFirst().orElseThrow();
+            mvc.perform(get(base + "/" + item.getId()).with(user(LOGIN).roles("ADMIN"))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("PNG 에셋 등록 / 교체")));
+            mvc.perform(get(base).param("keyword", "나무").with(user(LOGIN).roles("ADMIN")))
+                .andExpect(status().isOk()).andExpect(content().string(containsString("wooden_asset")));
+            mvc.perform(post(base).with(user(LOGIN).roles("ADMIN")).with(csrf()).param("code", "wooden_asset").param("name", "중복"))
+                .andExpect(content().string(containsString("이미 사용 중인 코드")));
+            mvc.perform(post(base + "/" + item.getId()).with(user(LOGIN).roles("ADMIN")).with(csrf())
+                .param("name", "나무 수정").param("version", Long.toString(item.getVersion())))
+                .andExpect(status().is3xxRedirection());
+            assertThat(worldService.get(section, item.getId()).getName()).isEqualTo("나무 수정");
+            assertThat(worldService.get(section, item.getId()).isActive()).isFalse();
+            mvc.perform(post(base + "/" + item.getId()).with(user(LOGIN).roles("ADMIN")).with(csrf())
+                .param("name", "오래된 수정").param("version", Long.toString(item.getVersion())))
+                .andExpect(content().string(containsString("새로고침")));
+            mvc.perform(post(base + "/" + item.getId() + "/delete").with(user(LOGIN).roles("ADMIN")).with(csrf()))
+                .andExpect(redirectedUrl(base));
+            assertThat(worldAssets.existsById(item.getId())).isFalse();
+        }
+    }
+
+    @Test void worldSpritesUploadPreviewReplaceAndCleanUpOnDelete() throws Exception {
+        for (String section : List.of("structures", "maps")) {
+            UUID id = worldService.create(section, Map.of("code", "wood", "name", "나무", "active", "true"));
+            uploadWorld(section, id, png(), "4").andExpect(status().is3xxRedirection());
+            var first = worldService.get(section, id);
+            String firstKey = first.getObjectKey();
+            assertThat(first.getFrameCount()).isEqualTo(4);
+            when(storage.read(firstKey)).thenReturn(png().getBytes());
+            mvc.perform(get("/admin/" + section + "/" + id + "/image").with(user(LOGIN).roles("ADMIN")))
+                .andExpect(status().isOk()).andExpect(content().contentType("image/png"));
+            mvc.perform(get("/admin/" + section).with(user(LOGIN).roles("ADMIN"))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("sprite-preview")));
+            mvc.perform(get("/admin/" + section + "/" + id).with(user(LOGIN).roles("ADMIN")))
+                .andExpect(status().isOk()).andExpect(content().string(containsString("원본 보기")));
+            uploadWorld(section, id, png(), "1").andExpect(status().is3xxRedirection());
+            String newKey = worldService.get(section, id).getObjectKey();
+            assertThat(newKey).isNotEqualTo(firstKey); verify(storage).delete(firstKey);
+            mvc.perform(post("/admin/" + section + "/" + id + "/delete").with(user(LOGIN).roles("ADMIN")).with(csrf()))
+                .andExpect(status().is3xxRedirection());
+            verify(storage).delete(newKey);
+        }
+    }
+
+    @Test void worldAssetsRejectInvalidFilesStaleVersionsAndWrongSection() throws Exception {
+        UUID id = worldService.create("structures", Map.of("code", "sign", "name", "표지판"));
+        uploadWorld("structures", id, new MockMultipartFile("file", "bad.png", "image/png", "not png".getBytes()), "1")
+            .andExpect(flash().attribute("assetError", containsString("PNG")));
+        uploadWorld("structures", id, png(), "5").andExpect(flash().attribute("assetError", containsString("프레임")));
+        assertThat(worldService.get("structures", id).getObjectKey()).isNull();
+        verifyNoInteractions(storage);
+        mvc.perform(get("/admin/maps/" + id).with(user(LOGIN).roles("ADMIN"))).andExpect(status().isNotFound());
+        mvc.perform(get("/admin/maps/" + id + "/image").with(user(LOGIN).roles("ADMIN"))).andExpect(status().isNotFound());
+        mvc.perform(post("/admin/maps/" + id + "/delete").with(user(LOGIN).roles("ADMIN")).with(csrf())).andExpect(status().isNotFound());
+        mvc.perform(multipart("/admin/structures/" + id + "/asset").file(png()).param("version", "-1")
+            .param("frameWidth", "16").param("frameHeight", "16").param("frameCount", "4").param("fps", "6")
+            .with(user(LOGIN).roles("ADMIN")).with(csrf())).andExpect(flash().attribute("assetError", containsString(" 새로고침")));
+        assertThat(worldAssets.existsById(id)).isTrue();
+    }
+
+    @Test void failedWorldUploadPreservesOldImageAndCleansNewObject() throws Exception {
+        UUID id = worldService.create("maps", Map.of("code", "grass", "name", "잔디"));
+        uploadWorld("maps", id, png(), "4");
+        String oldKey = worldService.get("maps", id).getObjectKey();
+        doThrow(new StorageException()).when(storage).upload(anyString(), any(byte[].class));
+        uploadWorld("maps", id, png(), "4").andExpect(flash().attribute("assetError", containsString("저장소")));
+        assertThat(worldService.get("maps", id).getObjectKey()).isEqualTo(oldKey);
+        verify(storage, never()).delete(oldKey);
+        verify(storage).delete(argThat(key -> !key.equals(oldKey)));
+    }
+
+    @Test void membersCanBeSearchedEditedSuspendedAndReactivatedWithoutChangingEmail() throws Exception {
+        var member = members.saveAndFlush(new Member(" Player@Example.com ", "쿼카집사"));
+        mvc.perform(get("/admin/members").param("keyword", "쿼카").with(user(LOGIN).roles("ADMIN")))
+            .andExpect(status().isOk()).andExpect(content().string(containsString("player@example.com")));
+        mvc.perform(get("/admin/members/" + member.getId()).with(user(LOGIN).roles("ADMIN")))
+            .andExpect(status().isOk()).andExpect(content().string(containsString("마지막 로그인")));
+        mvc.perform(post("/admin/members/" + member.getId()).with(user(LOGIN).roles("ADMIN")).with(csrf())
+            .param("version", Long.toString(member.getVersion())).param("nickname", "새집사").param("status", "SUSPENDED")
+            .param("email", "attacker@example.com").param("role", "ADMIN")).andExpect(status().is3xxRedirection());
+        var changed = members.findById(member.getId()).orElseThrow();
+        assertThat(changed.getEmail()).isEqualTo("player@example.com"); assertThat(changed.isActive()).isFalse();
+        assertThat(changed.getNickname()).isEqualTo("새집사");
+        mvc.perform(get("/admin/members").param("status", "ACTIVE").with(user(LOGIN).roles("ADMIN")))
+            .andExpect(status().isOk()).andExpect(content().string(org.hamcrest.Matchers.not(containsString("player@example.com"))));
+        mvc.perform(get("/admin/members").param("status", "SUSPENDED").with(user(LOGIN).roles("ADMIN")))
+            .andExpect(status().isOk()).andExpect(content().string(containsString("player@example.com")));
+        mvc.perform(post("/admin/members/" + member.getId()).with(user(LOGIN).roles("ADMIN")).with(csrf())
+            .param("version", Long.toString(changed.getVersion())).param("nickname", "새집사").param("status", "ACTIVE"))
+            .andExpect(status().is3xxRedirection());
+        assertThat(members.findById(member.getId()).orElseThrow().isActive()).isTrue();
+    }
+
+    @Test void memberValidationAndStaleEditsPreserveStoredState() throws Exception {
+        var member = members.saveAndFlush(new Member("player@example.com", "집사"));
+        String url = "/admin/members/" + member.getId();
+        mvc.perform(post(url).with(user(LOGIN).roles("ADMIN")).with(csrf()).param("version", "-1")
+            .param("nickname", "잘못된 수정").param("status", "SUSPENDED"))
+            .andExpect(status().isOk()).andExpect(content().string(containsString("새로고침")));
+        mvc.perform(post(url).with(user(LOGIN).roles("ADMIN")).with(csrf()).param("version", "0")
+            .param("nickname", "").param("status", "ACTIVE")).andExpect(content().string(containsString("닉네임")));
+        mvc.perform(post(url).with(user(LOGIN).roles("ADMIN")).with(csrf()).param("version", "0")
+            .param("nickname", "집사").param("status", "ADMIN")).andExpect(content().string(containsString("이용 상태를 선택")));
+        assertThat(members.findById(member.getId()).orElseThrow().getNickname()).isEqualTo("집사");
+        assertThat(members.findById(member.getId()).orElseThrow().isActive()).isTrue();
+        mvc.perform(get("/admin/members/" + UUID.randomUUID()).with(user(LOGIN).roles("ADMIN"))).andExpect(status().isNotFound());
+    }
+
+    private org.springframework.test.web.servlet.ResultActions uploadWorld(String section, UUID id, MockMultipartFile file, String count) throws Exception {
+        return mvc.perform(multipart("/admin/" + section + "/" + id + "/asset").file(file)
+            .param("version", Long.toString(worldService.get(section, id).getVersion()))
+            .param("frameWidth", "16").param("frameHeight", "16").param("frameCount", count).param("fps", "6")
+            .with(user(LOGIN).roles("ADMIN")).with(csrf()));
+    }
+
+
+    @Test void removedSetupLoginAndItsOldSessionAreRejected() throws Exception {
+        mvc.perform(formLogin("/admin/login").user("loginId", "1234").password("1234"))
+            .andExpect(redirectedUrl("/admin/login?error"));
+        mvc.perform(get("/admin/accounts").with(user("1234").roles("ADMIN", "TEMP_MASTER")))
+            .andExpect(redirectedUrl("/admin/login?expired"));
+        admins.deleteAll();
+        mvc.perform(formLogin("/admin/login").user("loginId", "1234").password("1234"))
+            .andExpect(redirectedUrl("/admin/login?error"));
+        assertThat(admins.count()).isZero();
+    }
+
+    @Test void registeredAdminCanRegisterAnotherAdminWhoCanLogin() throws Exception {
+        var session = adminSession();
+        mvc.perform(post("/admin/accounts").session(session).with(csrf()).param("loginId", "real-admin")
+            .param("displayName", "운영 관리자").param("password", PASSWORD)).andExpect(status().is3xxRedirection());
+        var account = admins.findByLoginId("real-admin").orElseThrow();
+        assertThat(account.getPasswordHash()).isNotEqualTo(PASSWORD);
+        assertThat(encoder.matches(PASSWORD, account.getPasswordHash())).isTrue();
+        mvc.perform(get("/admin/accounts/" + account.getId()).session(session)).andExpect(status().isOk())
+            .andExpect(content().string(containsString("새 비밀번호"))).andExpect(content().string(org.hamcrest.Matchers.not(containsString(account.getPasswordHash()))));
+        mvc.perform(get("/admin/accounts").session(session).param("keyword", "운영"))
+            .andExpect(content().string(containsString("real-admin")));
+        mvc.perform(post("/admin/logout").session(session).with(csrf()));
+        var login = mvc.perform(formLogin("/admin/login").user("loginId", "real-admin").password(PASSWORD))
+            .andExpect(redirectedUrl("/admin")).andReturn();
+        var realSession = (org.springframework.mock.web.MockHttpSession) login.getRequest().getSession(false);
+        mvc.perform(get("/admin/accounts").session(realSession)).andExpect(status().isOk())
+            .andExpect(content().string(containsString("운영 관리자")));
+        assertThat(admins.findByLoginId("real-admin").orElseThrow().getLastLoginAt()).isNotNull();
+        assertThat(admins.findByLoginId("1234")).isEmpty();
+    }
+
+    @Test void realAdminsCanResetPasswordsAndSuspendOtherAdmins() throws Exception {
+        UUID id = adminService.create(Map.of("loginId", "second-admin", "displayName", "두 번째", "password", PASSWORD));
+        String original = adminService.get(id).getPasswordHash();
+        String url = "/admin/accounts/" + id;
+        mvc.perform(post(url).with(user(LOGIN).roles("ADMIN")).with(csrf()).param("version", "0")
+            .param("displayName", "이름 변경").param("status", "ACTIVE").param("password", ""))
+            .andExpect(redirectedUrl(url));
+        assertThat(adminService.get(id).getPasswordHash()).isEqualTo(original);
+        String replacement = "Replaced-password-123!";
+        mvc.perform(post(url).with(user(LOGIN).roles("ADMIN")).with(csrf())
+            .param("version", Long.toString(adminService.get(id).getVersion())).param("displayName", "이름 변경")
+            .param("status", "ACTIVE").param("password", replacement)).andExpect(redirectedUrl(url));
+        mvc.perform(formLogin("/admin/login").user("loginId", "second-admin").password(PASSWORD))
+            .andExpect(redirectedUrl("/admin/login?error"));
+        var login = mvc.perform(formLogin("/admin/login").user("loginId", "second-admin").password(replacement))
+            .andExpect(redirectedUrl("/admin")).andReturn();
+        var session = (org.springframework.mock.web.MockHttpSession) login.getRequest().getSession(false);
+        mvc.perform(post(url).with(user(LOGIN).roles("ADMIN")).with(csrf())
+            .param("version", Long.toString(adminService.get(id).getVersion())).param("displayName", "이름 변경")
+            .param("status", "SUSPENDED")).andExpect(redirectedUrl(url));
+        mvc.perform(get("/admin/accounts").session(session)).andExpect(redirectedUrl("/admin/login?expired"));
+        mvc.perform(formLogin("/admin/login").user("loginId", "second-admin").password(replacement))
+            .andExpect(redirectedUrl("/admin/login?error"));
+        mvc.perform(post(url).with(user(LOGIN).roles("ADMIN")).with(csrf())
+            .param("version", Long.toString(adminService.get(id).getVersion())).param("displayName", "복구")
+            .param("status", "ACTIVE")).andExpect(redirectedUrl(url));
+        mvc.perform(formLogin("/admin/login").user("loginId", "second-admin").password(replacement))
+            .andExpect(redirectedUrl("/admin"));
+    }
+
+    @Test void adminManagementRejectsWeakPasswordSelfSuspensionAndStaleEdits() throws Exception {
+        var session = adminSession();
+        mvc.perform(post("/admin/accounts").session(session).with(csrf()).param("loginId", "new-admin")
+            .param("displayName", "운영").param("password", "weak-pass"))
+            .andExpect(content().string(containsString("12자 이상")))
+            .andExpect(content().string(org.hamcrest.Matchers.not(containsString("weak-pass"))));
+        mvc.perform(post("/admin/accounts").session(session).with(csrf()).param("loginId", LOGIN)
+            .param("displayName", "중복").param("password", PASSWORD))
+            .andExpect(content().string(containsString("이미 사용 중인")));
+        var account = admins.findByLoginId(LOGIN).orElseThrow();
+        String url = "/admin/accounts/" + account.getId();
+        mvc.perform(post(url).with(user(LOGIN).roles("ADMIN")).with(csrf())
+            .param("version", Long.toString(account.getVersion())).param("displayName", "나")
+            .param("status", "SUSPENDED")).andExpect(content().string(containsString("본인은 중지할 수 없습니다")));
+        mvc.perform(post(url).with(user(LOGIN).roles("ADMIN")).with(csrf()).param("version", "-1")
+            .param("displayName", "이전 화면").param("status", "ACTIVE"))
+            .andExpect(content().string(containsString("새로고침")));
+        assertThat(adminService.get(account.getId()).isActive()).isTrue();
+        assertThat(adminService.get(account.getId()).getDisplayName()).isEqualTo("테스트 관리자");
+        mvc.perform(get("/admin/accounts")).andExpect(status().is3xxRedirection());
+        mvc.perform(get("/admin/accounts").with(user("member").roles("USER"))).andExpect(status().isForbidden());
+        mvc.perform(post("/admin/accounts").session(session)).andExpect(status().isForbidden());
+        assertThat(admins.count()).isEqualTo(1);
+    }
+
+    private org.springframework.mock.web.MockHttpSession adminSession() throws Exception {
+        return (org.springframework.mock.web.MockHttpSession) mvc.perform(formLogin("/admin/login")
+            .user("loginId", LOGIN).password(PASSWORD)).andExpect(redirectedUrl("/admin")).andReturn().getRequest().getSession(false);
+    }
+
+
+    @Test void googleMemberFirstLoginCreatesOnlyAccountThenFarmNamePersists() throws Exception {
+        UUID memberId=clientAccounts.googleLogin(googleUser("first-sub","first@example.com",true));
+        assertThat(farms.count()).isZero();
+        String token=clientAccounts.issueSession(memberId);
+        mvc.perform(get("/api/client/me").header("Authorization","Bearer "+token)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.authenticated").value(true)).andExpect(jsonPath("$.farmName").doesNotExist());
+        mvc.perform(post("/api/client/farm").header("Authorization","Bearer "+token).contentType("application/json")
+            .content("{\"name\":\"  쿼카의 농장  \"}")).andExpect(status().isOk()).andExpect(jsonPath("$.farmName").value("쿼카의 농장"));
+        mvc.perform(post("/api/client/farm").header("Authorization","Bearer "+token).contentType("application/json")
+            .content("{\"name\":\"중복 요청\"}")).andExpect(jsonPath("$.farmName").value("쿼카의 농장"));
+        assertThat(clientAccounts.googleLogin(googleUser("first-sub","first@example.com",true))).isEqualTo(memberId);
+        assertThat(clientAccounts.profile(memberId).get("farmName")).isEqualTo("쿼카의 농장");
+        assertThat(members.count()).isEqualTo(1); assertThat(socials.count()).isEqualTo(1); assertThat(farms.count()).isEqualTo(1);
+        assertThat(members.findById(memberId).orElseThrow().getLastLoginAt()).isNotNull();
+        assertThat(clientSessions.findAll().getFirst()).extracting("tokenHash").isNotEqualTo(token);
+    }
+
+    @Test void bearerAuthenticationChecksSuspensionExpiryAndLogout() throws Exception {
+        UUID id=clientAccounts.googleLogin(googleUser("session-sub","session@example.com",true));
+        String token=clientAccounts.issueSession(id);
+        mvc.perform(get("/api/client/me")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/client/me").header("Authorization","Bearer invalid")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/client/farm").header("Authorization","Bearer "+token).contentType("application/json").content("{\"name\":\"   \"}"))
+            .andExpect(status().isBadRequest());
+        var member=members.findById(id).orElseThrow();member.update("정지 사용자",false);members.saveAndFlush(member);
+        mvc.perform(get("/api/client/me").header("Authorization","Bearer "+token)).andExpect(status().isUnauthorized());
+        assertThatThrownBy(()->clientAccounts.googleLogin(googleUser("session-sub","session@example.com",true))).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        member=members.findById(id).orElseThrow();member.update("복구 사용자",true);members.saveAndFlush(member);
+        var session=clientSessions.findAll().getFirst();org.springframework.test.util.ReflectionTestUtils.setField(session,"expiresAt",Instant.now().minusSeconds(1));clientSessions.saveAndFlush(session);
+        mvc.perform(get("/api/client/me").header("Authorization","Bearer "+token)).andExpect(status().isUnauthorized());
+        String fresh=clientAccounts.issueSession(id);
+        mvc.perform(post("/api/client/logout").header("Authorization","Bearer "+fresh).contentType("application/json").content("{}"))
+            .andExpect(status().isNoContent());
+        mvc.perform(get("/api/client/me").header("Authorization","Bearer "+fresh)).andExpect(status().isUnauthorized());
+    }
+
+    @Test void desktopHandoffRequiresProofAndIsConsumedOnlyOnce() throws Exception {
+        UUID memberId=clientAccounts.googleLogin(googleUser("handoff-sub","handoff@example.com",true));
+        String verifier="a".repeat(43);
+        UUID attempt=desktopLogins.create(ClientAccountService.hash(verifier));
+        desktopLogins.begin(attempt);
+        mvc.perform(post("/api/client/login-attempts/"+attempt+"/exchange").contentType("application/json").content("{\"verifier\":\""+"b".repeat(43)+"\"}"))
+            .andExpect(status().isForbidden());
+        String body="{\"verifier\":\""+verifier+"\"}";
+        mvc.perform(post("/api/client/login-attempts/"+attempt+"/exchange").contentType("application/json").content(body))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.pending").value(true));
+        desktopLogins.complete(attempt,memberId);
+        var result=mvc.perform(post("/api/client/login-attempts/"+attempt+"/exchange").contentType("application/json").content(body))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.pending").value(false)).andExpect(jsonPath("$.token").isString()).andReturn();
+        assertThat(result.getResponse().getContentAsString()).doesNotContain("handoff@example.com");
+        mvc.perform(post("/api/client/login-attempts/"+attempt+"/exchange").contentType("application/json").content(body))
+            .andExpect(status().isGone());
+    }
+
+    @Test void unverifiedGoogleIdentityCannotRegisterOrLinkAnExistingEmail() {
+        assertThatThrownBy(()->clientAccounts.googleLogin(googleUser("unverified","first@example.com",false)))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        assertThat(members.count()).isZero();
+        members.saveAndFlush(new Member("existing@example.com","기존 회원"));
+        assertThatThrownBy(()->clientAccounts.googleLogin(googleUser("new-sub","existing@example.com",true)))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        assertThat(socials.count()).isZero(); assertThat(members.count()).isEqualTo(1);
+    }
+
+    @Test void googleBrowserHandoffRedirectsToGoogleAndMemberCannotEnterAdmin() throws Exception {
+        var attempt=desktopLogins.create(ClientAccountService.hash("a".repeat(43)));
+        var start=mvc.perform(get("/auth/desktop/start").param("attempt",attempt.toString()))
+            .andExpect(redirectedUrl("/oauth2/authorization/google")).andReturn();
+        var session=(org.springframework.mock.web.MockHttpSession)start.getRequest().getSession(false);
+        mvc.perform(get("/oauth2/authorization/google").session(session)).andExpect(status().is3xxRedirection())
+            .andExpect(header().string("Location",org.hamcrest.Matchers.startsWith("https://accounts.google.com/")));
+        var memberId=clientAccounts.googleLogin(googleUser("no-admin","member@example.com",true));
+        mvc.perform(get("/admin/accounts").header("Authorization","Bearer "+clientAccounts.issueSession(memberId)))
+            .andExpect(status().is3xxRedirection());
+    }
+
+    private OidcUser googleUser(String subject,String email,boolean verified){
+        var token=new OidcIdToken("test-only-token",Instant.now(),Instant.now().plusSeconds(300),Map.of("iss","https://accounts.google.com","sub",subject,"email",email,"email_verified",verified));
+        return new DefaultOidcUser(List.of(new SimpleGrantedAuthority("ROLE_MEMBER")),token);
+    }
+
+    private UUID createAnimal(String code) { return service.create(Map.of("code", code, "name", "쿼카", "description", "", "active", "true")); }
+    private MockMultipartFile png() throws Exception {
+        var output = new ByteArrayOutputStream();
+        ImageIO.write(new BufferedImage(64, 16, BufferedImage.TYPE_INT_ARGB), "png", output);
+        return new MockMultipartFile("file", "sprite.png", "image/png", output.toByteArray());
+    }
+    private org.springframework.test.web.servlet.ResultActions upload(UUID id, MockMultipartFile file, String count) throws Exception {
+        return mvc.perform(multipart("/admin/animals/" + id + "/assets").file(file)
+            .param("stage", "1").param("action", "IDLE").param("frameWidth", "16").param("frameHeight", "16")
+            .param("frameCount", count).param("fps", "6").with(user(LOGIN).roles("ADMIN")).with(csrf()));
+    }
+}

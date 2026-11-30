@@ -1,0 +1,12 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<body><div th:fragment="fields(editing)">
+    <p class="error" role="alert" th:if="${error}" th:text="${error}"></p>
+    <input th:if="${editing}" type="hidden" name="version" th:value="${form['version']}">
+    <label for="code">동물 코드</label><input id="code" name="code" th:value="${form['code']}" th:readonly="${editing}" pattern="[a-z][a-z0-9_\-]{1,49}" minlength="2" maxlength="50" required placeholder="quokka">
+    <small>영문 소문자로 시작하는 2~50자 코드입니다. 등록 후에는 변경할 수 없습니다.</small>
+    <label for="name">이름</label><input id="name" name="name" th:value="${form['name']}" maxlength="80" required placeholder="쿼카">
+    <label for="description">설명</label><textarea id="description" name="description" rows="4" maxlength="1000" th:text="${form['description']}"></textarea>
+    <label class="check"><input type="checkbox" name="active" value="true" th:checked="${form['active'] == 'true'}"> 사용</label>
+</div></body>
+</html>

@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/fragments/layout :: head('동물 등록')}"></head>
+<body class="app">
+<aside th:replace="~{admin/fragments/layout :: sidebar('animals')}"></aside>
+<main><h1>동물 등록</h1>
+    <form class="edit-form" method="post" th:action="@{/admin/animals}">
+        <div th:replace="~{admin/animals/fields :: fields(false)}"></div>
+        <div class="actions"><button type="submit">등록</button><a th:href="@{/admin/animals}">목록</a></div>
+    </form>
+</main>
+</body>
+</html>

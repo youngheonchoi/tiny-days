@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:fragment="head(title)">
+    <meta charset="UTF-8">
+    <link rel="icon" href="data:,">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="${title + ' · Tiny Days 관리자'}">Tiny Days 관리자</title>
+    <link rel="stylesheet" th:href="@{/css/admin.css}">
+    <script defer th:src="@{/js/admin.js}"></script>
+</head>
+<body>
+<aside th:fragment="sidebar(active)" class="sidebar">
+    <a class="brand" th:href="@{/admin}">Tiny Days 관리자</a>
+    <nav aria-label="관리자 메뉴">
+        <a th:href="@{/admin}" th:classappend="${active == 'dashboard'} ? 'active'" th:attr="aria-current=${active == 'dashboard' ? 'page' : null}">대시보드</a>
+        <a th:href="@{/admin/animals}" th:classappend="${active == 'animals'} ? 'active'" th:attr="aria-current=${active == 'animals' ? 'page' : null}">동물 에셋 관리</a>
+        <a th:href="@{/admin/structures}" th:classappend="${active == 'structures'} ? 'active'" th:attr="aria-current=${active == 'structures' ? 'page' : null}">구조물 관리</a>
+        <a th:href="@{/admin/maps}" th:classappend="${active == 'maps'} ? 'active'" th:attr="aria-current=${active == 'maps' ? 'page' : null}">맵 관리</a>
+        <a th:href="@{/admin/members}" th:classappend="${active == 'members'} ? 'active'" th:attr="aria-current=${active == 'members' ? 'page' : null}">사용자 관리</a>
+        <a th:href="@{/admin/accounts}" th:classappend="${active == 'accounts'} ? 'active'" th:attr="aria-current=${active == 'accounts' ? 'page' : null}">관리자 관리</a>
+    </nav>
+    <div class="account">
+        <p><span th:text="${currentAdmin['name']}">관리자</span> (<span th:text="${currentAdmin['loginId']}">아이디</span>)</p>
+        <form method="post" th:action="@{/admin/logout}"><button type="submit">로그아웃</button></form>
+    </div>
+</aside>
+</body>
+</html>

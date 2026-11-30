@@ -1,0 +1,5 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/fragments/layout :: head('요청 처리 오류')}"></head>
+<body class="login-page"><main class="login-box"><h1>요청을 처리하지 못했습니다.</h1><p th:text="${message != null && !#strings.isEmpty(message) ? message : '요청 주소나 입력 내용을 확인한 뒤 다시 시도해주세요.'}"></p><a th:href="@{/admin}">관리자 대시보드로</a></main></body>
+</html>

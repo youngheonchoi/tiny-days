@@ -1,0 +1,75 @@
+const fs = require('node:fs');
+const path = require('node:path');
+const { randomBytes, createHash } = require('node:crypto');
+
+async function createClientAuth({directory, safeStorage, openExternal, onProfile, baseURL = process.env.TINY_DAYS_API_BASE_URL || 'http://localhost:8080/api/client', request = fetch}) {
+  const base = new URL(baseURL.replace(/\/$/, '') + '/');
+  if (base.protocol !== 'https:' && !(base.protocol === 'http:' && ['localhost','127.0.0.1','[::1]'].includes(base.hostname))) throw new Error('API must use HTTPS or localhost');
+  if (!base.pathname.endsWith('/api/client/') || base.username || base.password || base.search || base.hash) throw new Error('Invalid client API URL');
+  const file = path.join(directory, 'client-session.enc');
+  let token = null, pending = null, profile = { authenticated: false };
+  try { if (await safeStorage.isAsyncEncryptionAvailable() && fs.existsSync(file)) token = (await safeStorage.decryptStringAsync(fs.readFileSync(file))).result; } catch { /* An unreadable session requires a fresh login. */ }
+  function changed(value) { profile=value; onProfile?.(value); return value; }
+  async function persist() {
+    const current = token;
+    try {
+      if (current && await safeStorage.isAsyncEncryptionAvailable()) {
+        const encrypted = await safeStorage.encryptStringAsync(current);
+        if (current !== token) return;
+        fs.mkdirSync(directory,{recursive:true}); fs.writeFileSync(file+'.tmp',encrypted); fs.renameSync(file+'.tmp',file);
+      } else if (current === token && fs.existsSync(file)) fs.unlinkSync(file);
+    } catch { console.warn('로그인 상태를 저장하지 못했습니다. 다음 실행 시 다시 로그인해주세요.'); }
+  }
+  async function clear() { token=null; pending=null; changed({authenticated:false}); await persist(); }
+  async function api(route,body,authorized=false) {
+    let response;
+    try { response=await request(new URL(route,base),{method:body===undefined?'GET':'POST',redirect:'error',headers:{...(body===undefined?{}:{'Content-Type':'application/json'}),...(authorized&&token?{Authorization:'Bearer '+token}:{})},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(12000)}); }
+    catch { throw Object.assign(new Error('서버에 연결하지 못했어요. 잠시 후 다시 시도해주세요.'),{status:0}); }
+    if(!response.ok) {
+      let message='요청을 처리하지 못했어요. 다시 시도해주세요.';
+      try { const data=await response.json(); if(typeof data.message==='string') message=data.message; } catch {}
+      if(authorized&&response.status===401) await clear();
+      throw Object.assign(new Error(message),{status:response.status});
+    }
+    return response.status===204?null:response.json();
+  }
+  async function state() {
+    if(!token) return changed({authenticated:false});
+    const previous=token;
+    try { const value=await api('me',undefined,true);return previous===token?changed(value):profile; }
+    catch(error) { if(error.status===401)return profile;throw error; }
+  }
+  async function handle(operation,payload={}) {
+    if(operation==='state')return state();
+    if(operation==='login') {
+      const verifier=randomBytes(32).toString('base64url');
+      const challenge=createHash('sha256').update(verifier).digest('hex');
+      const attempt=await api('login-attempts',{challenge});
+      if(!/^[a-f0-9-]{36}$/.test(attempt.attemptId))throw new Error('로그인을 시작하지 못했어요.');
+      pending={id:attempt.attemptId,verifier};
+      const url=new URL(base.pathname.replace(/api\/client\/$/,'auth/desktop/start'),base.origin);
+      url.searchParams.set('attempt',attempt.attemptId);
+      try { await openExternal(url.toString()); } catch { pending=null;throw new Error('기본 브라우저를 열지 못했어요.'); }
+      return {pending:true};
+    }
+    if(operation==='poll') {
+      const attempt=pending;if(!attempt)return {pending:false};
+      let result;
+      try { result=await api('login-attempts/'+attempt.id+'/exchange',{verifier:attempt.verifier}); }
+      catch(error){if(pending===attempt)pending=null;throw error;}
+      if(pending!==attempt)return {pending:false};
+      if(result.pending)return result;
+      if(typeof result.token!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(result.token))throw new Error('로그인 결과를 확인하지 못했어요.');
+      token=result.token;pending=null;await persist();return {pending:false,profile:await state()};
+    }
+    if(operation==='cancel'){pending=null;return null;}
+    if(operation==='farm-name') {
+      if(typeof payload.name!=='string'||!payload.name.trim()||payload.name.trim().length>20)throw new Error('농장 이름은 1~20자로 입력해주세요.');
+      return changed(await api('farm',{name:payload.name},true));
+    }
+    if(operation==='logout'){const previous=token;try{if(previous)await api('logout',{},true);}finally{await clear();}return null;}
+    throw new Error('지원하지 않는 요청입니다.');
+  }
+  return {handle,state,getProfile:()=>profile};
+}
+module.exports={createClientAuth};

@@ -1,0 +1,59 @@
+# Tiny Days backend
+
+Java 21 · Spring Boot 4.2.0 · JPA · Flyway · Thymeleaf. Administrator pages follow the layout of `D:\cyh\mokdo_admin`: a plain white workspace, left navigation, searchable tables and edit forms.
+
+## Start
+
+1. Use JDK 21 for both Project SDK and Gradle JVM. The system terminal may still point to Java 8.
+2. Set `DB_PASSWORD`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` in the IDE run configuration/process environment. Set `AWS_ENDPOINT_URL_S3`, `AWS_REGION`, and `S3_BUCKET` if different from the provided defaults. The `.env.example` file is documentation; Spring does not automatically load `.env`.
+3. Log in using a registered, active administrator account. Additional administrators can be created under **관리자 관리 → 관리자 등록**. Real accounts use 3–50 lowercase letters, digits, dots, underscores or hyphens; passwords require at least 12 characters and at most 72 UTF-8 bytes. There are no hardcoded/default credentials or public administrator registration. Optional `ADMIN_LOGIN_ID`, `ADMIN_PASSWORD`, `ADMIN_NAME` environment bootstrap is available only for an empty administrator table and never resets existing accounts.
+4. Run `./gradlew bootRun` (Windows: `.\gradlew.bat bootRun`) or run `BackendApplication` from the IDE.
+5. Open http://localhost:8080/admin/login and log in using the administrator credentials above.
+
+Flyway creates all five tables (`ad_admin`, `gm_animal`, `gm_animal_asset`, `gm_world_asset`, `mb_member`) with the single `V1__create_admin_and_animal_assets.sql` migration at startup. V2 was merged into V1 at the owner's request because production migrations have not been run. After V1 was applied, `V2__create_member_login_and_farm.sql` adds `mb_member_social`, `mb_member_session` and `gm_farm` for Google login and first-login farm naming. No database reset or Flyway repair is performed. JPA only validates the schema (`ddl-auto=validate`). Do not change an already-applied migration; add a new versioned SQL migration. Flyway clean is disabled. Use a separate local/test database for tests.
+
+The default JDBC URL uses the direct Neon endpoint and `DB_PASSWORD`. Optionally override `DB_JDBC_URL` and `DB_USERNAME`. Do not put the literal text `{환경변수 : DB_PASSWORD}` in a URL; supply the password as a separate environment variable. `DATABASE_URL` / `DATABASE_URL_POOLED` in PostgreSQL URI form are not automatically used by this configuration. Using the direct connection for migrations avoids transaction-pooler limitations.
+
+## Admin features
+
+- `/admin`: empty dashboard (heading and navigation only).
+- `/admin/accounts`: search/paginate administrators, register accounts, edit names, change passwords (blank keeps the old hash), suspend/reactivate. Login IDs are immutable. Current administrators cannot suspend themselves. Status edits are serialized, and inactive DB administrators lose access on the next request.
+- `/admin/animals`: search, page, create, edit, enable/disable and delete animal definitions.
+- `/admin/animals/{id}`: upload, replace, preview and delete sprite sheets.
+- `/admin/structures`: search, paginate, create, edit, enable/disable and delete structure objects (e.g. signs, lamps and decorations); upload/replace PNGs and preview animations.
+- `/admin/maps`: the same operations for ground tile assets. Frame width/height describe one tile; a static tile uses frame count 1. This is an asset catalog; map composition/placement editing is not included.
+- Structure and tile definitions share `gm_world_asset`, separated by `STRUCTURE` / `MAP_TILE`. Codes are unique within each type. URLs cannot read, modify or delete an asset from the other type. Metadata may be registered before a PNG; the list shows missing uploads explicitly.
+- `/admin/members`: search by email/nickname, paginate, filter by normal/suspended status, view details, change nickname and suspend/reactivate. IDs, email, join time and last login are read-only. Admin accounts stay separate in `ad_admin`; this UI cannot grant administrator access. Member deletion/manual registration is not provided.
+- Edit forms check a version value so a stale page cannot overwrite newer changes. World asset uploads use the same version check and preserve existing PNGs when validation/storage/DB writes fail.
+- Three growth stages × five actions (`IDLE`, `WALK`, `EAT`, `SLEEP`, `REACT`). A stage/action pair has one asset; re-upload replaces it.
+- PNG only, up to 8MB and 4096×4096px. Frame width/height up to 2048px; up to 256 frames; 1–30 FPS. Frames are read left-to-right and then top-to-bottom. For a still image, use frame count 1 and its actual dimensions.
+- Images are re-encoded after validation; originals are stored in the configured private S3-compatible bucket under generated keys. Admin image previews are served through authenticated backend routes. No public storage ACL or secret is sent to the browser.
+- S3 uses path-style addressing and Singapore by default. Bucket creation is not performed by the application.
+
+The desktop preview still draws its local placeholder assets; these management screens do not automatically replace the in-game sign, clouds or floor. Client asset retrieval and placement will need their own API integration.
+
+Google login registers verified Google subjects in `mb_member_social`, records login times, and checks `mb_member.active` on every bearer API request. Suspended users cannot complete login or use existing sessions. No sample members are inserted into production.
+
+Requests use `Map<String, String>`; there are no request/response DTOs. Required fields, lengths, enums, frame dimensions and numbers are validated explicitly. Database entities are JPA classes. The UI renders escaped Thymeleaf values.
+
+## Access and operations
+
+Administrator password authentication is separate from end-user Google OAuth. Google credentials are not needed to open administrator pages. End-user Google OAuth uses a separate security chain and bearer-token client API. All `/admin/**` management routes require `ROLE_ADMIN`, except the login page. Other unimplemented routes are denied. Login, logout and modifying actions retain CSRF protection. Inactive/deleted administrators lose access on their next admin request. Sessions expire after 30 minutes of inactivity. Set `SESSION_COOKIE_SECURE=true` when deployed over HTTPS.
+
+New uploads are removed if the database transaction rolls back; replaced/deleted files are removed after the database commits. If storage cleanup fails, a warning identifies the generated object key for later cleanup. DB and S3 cannot share an atomic transaction, so a process crash during upload can leave an unreferenced object to clean up later.
+
+Tests use an isolated H2 database and mocked object storage, without touching Neon or uploading production files. Run `.\gradlew.bat test`. Public production login rate limiting/MFA should be configured at your gateway as appropriate before exposing the admin console.
+
+Schema names follow `docs/tiny_days_wiki/db-naming.md`: entity-specific IDs, `reg_dtm`/`mod_dtm` timestamps, explicitly named PK/FK/UNIQUE/CHECK/indexes, and Korean `COMMENT ON` descriptions for every table and column. No cascading foreign-key action or JPA removal cascade is used.
+
+
+## Google login and client API
+
+- Google Cloud OAuth client type: Web application. Authorized redirect URI: `http://localhost:8080/login/oauth2/code/google` locally. For deployment, set `GOOGLE_REDIRECT_URI` to the exact HTTPS callback and register it in Google Cloud.
+- Configure `GOOGLE_CLIENT_SECRET`; optionally override `GOOGLE_CLIENT_ID`. Blank secret leaves administrator pages usable but starting game login returns a controlled 503. Never put the secret into Electron/Vite.
+- `POST /api/client/login-attempts` accepts a Map with `challenge` (SHA-256 hex). The client opens `/auth/desktop/start?attempt={id}` in an external browser, then polls `POST /api/client/login-attempts/{id}/exchange` using its original random `verifier`. Attempts expire in five minutes, require proof and can only issue one session. OAuth codes, provider tokens and the app token are never written into browser URLs.
+- `GET /api/client/me`: bearer-authenticated nickname and nullable `farmName`. `POST /api/client/farm`: Map `{name}` creates the first farm once, trims whitespace, rejects empty/control characters or names over 20 UTF-16 code units, and returns the saved profile. Duplicate submissions preserve the original farm. `POST /api/client/logout` revokes the presented session.
+- Tokens expire after 30 days; DB stores only SHA-256 token hashes. The new tables have explicit FKs without cascading deletes. Periodically remove expired session rows as an operational cleanup.
+- Google subject is authoritative. A different Google subject is never linked to an existing member solely by email; conflicts are rejected. Existing members created outside Google registration require a deliberate migration/linking flow.
+- Tests use locally constructed OIDC principals and mock handoffs, not real Google credentials. The live Google consent/callback flow still requires the Cloud Console client and backend process environment.
+- Handoffs currently use a bounded in-memory registry (maximum 1000 active attempts) for a single backend instance. For multiple instances, use shared storage/sticky routing and add deployment-level request rate limiting.

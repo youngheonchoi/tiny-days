@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/fragments/layout :: head('로그인')}"></head>
+<body class="login-page">
+<main class="login-box">
+    <h1>관리자 로그인</h1>
+    <p class="muted">Tiny Days 운영 관리</p>
+    <p class="error" role="alert" th:if="${param.error}">아이디 또는 비밀번호를 확인해주세요. 사용 중지된 계정은 로그인할 수 없습니다.</p>
+    <p class="notice" role="status" th:if="${param.logout}">로그아웃했습니다.</p>
+    <p class="notice" role="status" th:if="${param.expired}">계정 정보가 변경되었습니다. 다시 로그인해주세요.</p>
+    <form method="post" th:action="@{/admin/login}">
+        <label for="loginId">아이디</label>
+        <input id="loginId" name="loginId" autocomplete="username" maxlength="50" required autofocus>
+        <label for="password">비밀번호</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required maxlength="72">
+        <button type="submit">로그인</button>
+    </form>
+</main>
+</body>
+</html>

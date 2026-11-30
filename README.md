@@ -1,0 +1,61 @@
+# Tiny Days
+
+Phaser + Electron desktop farm with Google login and a Spring Boot backend. The repository root is the app root; do not create another `tiny-days` folder inside it.
+
+## Requirements and commands
+
+- Node.js 22.12+ (supported Node.js LTS recommended), npm, Windows 10/11.
+- `npm install` — install dependencies.
+- `npm run dev` — Vite + Electron dashboard. Log in with Google, name your farm on first login, then use the preview button to open the transparent farm.
+- `npm run dev:web` — browser-only dashboard at http://127.0.0.1:5173. Farm preview: `/?view=farm`.
+- `npm run typecheck` — TypeScript checks.
+- `npm run build` — renderer production build.
+- `npm start` — run Electron against the production build (run build first).
+- `npm run pack` — create an unpacked desktop app in `release/`.
+- `npm run dist:win` — build a Windows NSIS installer in `release/`. Production signing and automatic updates are not configured yet.
+
+## Layout
+
+```text
+tiny-days/
+  electron/          # Main process, sandboxed preload, window IPC
+  src/
+    api/client.ts    # Spring Boot fetch adapter
+    ui/              # React dashboard
+    game/            # Phaser transparent desktop farm
+  scripts/dev.cjs    # Starts and stops Vite and Electron together
+  public/            # Local static assets
+  backend/           # Spring Boot / JPA / Flyway / Thymeleaf admin
+```
+
+## Current behavior
+
+Signed-out users see only Tiny Days and the Google login button. Google authentication opens the default browser; after completion, the app asks first-time users for a farm name (1–20 characters). The backend saves one farm per member. Returning users go directly to the existing dashboard. Logout hides the desktop farm and returns to the login screen; a farm cannot be opened from the tray before login/onboarding. The quokka remains a procedural preview, with temporary feeding counts.
+
+The farm is anchored to the bottom of the selected display's work area (excluding the taskbar). It selects the display containing the dashboard when first opened, reacts to display changes, and keeps the animal's size fixed. Empty space and the ground pass mouse clicks through; the quokka and toolbar accept clicks. Transparent-window behavior and elevated applications can differ on Windows; verify on target machines. Horizontal farm scrolling, persistent display selection, startup behavior, real animal sprites, and actual game systems are future work. Closing the dashboard hides it to the Windows system tray and keeps the farm running. Double-click the quokka tray icon to reopen the dashboard. Right-click the tray icon for dashboard, farm show/hide, and Exit actions. Exit closes all windows and the tray icon; use the farm menu button to return to the dashboard. Windows may place the icon in the hidden-icons overflow panel.
+
+## Spring Boot integration
+
+Run the existing Spring Boot app in `backend/`; see `backend/README.md` for environment variables. Configure the Google OAuth **Web application** client with the authorized redirect URI `http://localhost:8080/login/oauth2/code/google`. Set `GOOGLE_CLIENT_SECRET` in the backend process environment; the public client ID can be overridden with `GOOGLE_CLIENT_ID`. The backend is required for actual login and farm creation.
+
+Electron uses `TINY_DAYS_API_BASE_URL` (default `http://localhost:8080/api/client`) in the main-process environment. The main process alone stores the bearer session, encrypted with the OS via Electron async safeStorage in `client-session.enc`; tokens and login proof are not exposed to the renderer. If secure storage is unavailable, the session lasts only for the current app process. Login exchange uses a random verifier, its SHA-256 challenge, a five-minute attempt and single-use redemption. Browser OAuth state/nonce and ID token verification are handled by Spring Security.
+
+Browser-only development uses `VITE_API_BASE_URL` (default `http://localhost:8080/api`) and sessionStorage, scoped to the current browser tab. Vite variables are public build-time configuration; never put client secrets there. CORS allows the exact local development origins via `CLIENT_ORIGINS`; bearer client APIs do not use implicit cookies. Admin form login retains CSRF protection and remains separate. Packaged renderer requests go through the narrow IPC bridge, without disabling Electron web security.
+
+Use HTTPS for deployed backend URLs. Update the exact CSP API/CDN origins in `index.html` when using the browser build against production hosts. The current OAuth handoff registry is in memory; use one backend instance/sticky routing until it is moved to a shared store.
+
+The server should own animal ownership, inventory, money, growth, transaction rules, and daily visitors. The client draws and animates the results. Assets downloaded from a future CDN can be cached locally, but cannot be treated as secret.
+
+## Build distribution
+
+Only `dist/`, `electron/`, and `package.json` are included in the installer; `backend/` and environment files are excluded. Deploy Spring Boot and the database separately. Before public distribution, configure a proper app icon, publisher/signing identity, production API/CSP, and update delivery.
+
+## Dependency maintenance
+
+Phaser 3.90 is used for its established Canvas/WebGL API. The build-tool minimatch dependency is overridden to ^11.0.1 to address a reported denial-of-service advisory; packaging was verified with this override. npm audit reported zero vulnerabilities at setup time. Keep the lockfile committed.
+
+## Farm placement
+
+The initial desktop farm is 25% of its display work-area width, centered above the taskbar. Drag the left or right edge grip to resize it, and drag the center grip to move it horizontally. Height and vertical position stay pinned above the taskbar, including during diagonal cursor movement. The farm cannot extend beyond the selected display; minimum width is 500 logical pixels, capped to the available work area. Animal size stays fixed.
+
+Focused grips support left/right arrow keys (10px; Shift: 40px). Layout is saved per display in Electron's userData directory as farm-layout.json and restored on the next launch. Saved ratios are adapted to resolution/work-area changes. No dashboard width slider is used. Older farm-settings.json width preferences are ignored. Dragging does not move the farm between displays; the display containing the dashboard is selected when the farm is first opened.

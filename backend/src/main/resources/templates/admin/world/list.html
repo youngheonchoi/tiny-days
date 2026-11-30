@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/fragments/layout :: head(${title})}"></head>
+<body class="app"><aside th:replace="~{admin/fragments/layout :: sidebar(${section})}"></aside><main>
+<div class="toolbar"><h1 th:text="${title}"></h1><a class="button" th:href="@{${base + '/new'}}" th:text="${itemLabel + ' 등록'}"></a></div>
+<p class="notice" role="status" th:if="${message}" th:text="${message}"></p>
+<form class="search" method="get" th:action="@{${base}}"><label for="keyword">검색</label><input id="keyword" name="keyword" maxlength="80" th:value="${keyword}" placeholder="코드 또는 이름"><button>검색</button><a th:href="@{${base}}">초기화</a></form>
+<p class="muted">총 <span th:text="${items.totalElements}"></span>개 · <span th:text="${section == 'maps' ? '농장 바닥에 반복 배치할 타일 PNG 에셋을 관리합니다.' : '표지판, 가로등, 장식 등 별도 오브젝트의 PNG 에셋을 관리합니다.'}"></span></p>
+<div class="table-wrap"><table><thead><tr><th>미리보기</th><th>코드</th><th>이름</th><th>상태</th><th>관리</th></tr></thead><tbody>
+<tr th:each="item : ${items}"><td><canvas th:if="${item.objectKey != null}" class="sprite-preview" th:attr="data-image=@{${base + '/' + item.id + '/image'}},data-frame-width=${item.frameWidth},data-frame-height=${item.frameHeight},data-frame-count=${item.frameCount},data-fps=${item.fps}" role="img" th:aria-label="${item.name + ' 미리보기'}"></canvas><small class="preview-status" aria-live="polite"></small><span th:if="${item.objectKey == null}">미등록</span></td>
+<td th:text="${item.code}"></td><td th:text="${item.name}"></td><td th:text="${item.active ? '사용' : '미사용'}"></td><td><a th:href="@{${base + '/' + item.id}}">상세 / 에셋 관리</a></td></tr>
+<tr th:if="${items.empty}"><td colspan="5" class="empty" th:text="${'등록된 ' + itemLabel + '이 없습니다.'}"></td></tr></tbody></table></div>
+<nav class="pagination" aria-label="목록 페이지"><a th:if="${items.hasPrevious()}" th:href="@{${base}(keyword=${keyword},page=${items.number - 1})}">이전</a><span th:text="${items.number + 1} + ' / ' + ${items.totalPages == 0 ? 1 : items.totalPages}"></span><a th:if="${items.hasNext()}" th:href="@{${base}(keyword=${keyword},page=${items.number + 1})}">다음</a></nav>
+</main></body></html>

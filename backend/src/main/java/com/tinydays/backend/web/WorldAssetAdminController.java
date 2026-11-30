@@ -1,0 +1,90 @@
+package com.tinydays.backend.web;
+
+import com.tinydays.backend.world.*;
+import com.tinydays.backend.storage.StorageException;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.data.domain.*;
+import org.springframework.http.*;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+import java.util.*;
+
+@Controller
+@RequestMapping("/admin/{section:structures|maps}")
+public class WorldAssetAdminController {
+    private final WorldAssetRepository repository;
+    private final WorldAssetService service;
+    public WorldAssetAdminController(WorldAssetRepository repository, WorldAssetService service) { this.repository = repository; this.service = service; }
+    private void common(String section, Model model) {
+        WorldAssetService.typeFor(section);
+        model.addAttribute("section", section);
+        model.addAttribute("base", "/admin/" + section);
+        model.addAttribute("title", section.equals("structures") ? "구조물 관리" : "맵 관리");
+        model.addAttribute("itemLabel", section.equals("structures") ? "구조물" : "바닥 타일");
+    }
+    @GetMapping
+    String list(@PathVariable String section, @RequestParam(defaultValue = "") String keyword, @RequestParam(defaultValue = "0") int page, Model model) {
+        common(section, model);
+        String query = keyword.strip(); if (query.length() > 80) query = query.substring(0, 80);
+        model.addAttribute("keyword", query);
+        model.addAttribute("items", repository.search(WorldAssetService.typeFor(section), query,
+            PageRequest.of(Math.clamp(page, 0, 100000), 20, Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by("id")))));
+        return "admin/world/list";
+    }
+    @GetMapping("/new") String newItem(@PathVariable String section, Model model) {
+        common(section, model); model.addAttribute("editing", false);
+        model.addAttribute("form", Map.of("code", "", "name", "", "description", "", "active", "true"));
+        return "admin/world/edit";
+    }
+    @PostMapping String create(@PathVariable String section, @RequestParam Map<String, String> form, Model model, RedirectAttributes redirect) {
+        try {
+            UUID id = service.create(section, form); redirect.addFlashAttribute("message", "등록했습니다. PNG 에셋을 추가해주세요.");
+            return "redirect:/admin/" + section + "/" + id;
+        } catch (IllegalArgumentException exception) { model.addAttribute("error", exception.getMessage()); }
+        catch (DataIntegrityViolationException exception) { model.addAttribute("error", "이미 사용 중인 코드입니다."); }
+        common(section, model); model.addAttribute("editing", false); model.addAttribute("form", form);
+        return "admin/world/edit";
+    }
+    @GetMapping("/{id}") String detail(@PathVariable String section, @PathVariable UUID id, Model model) {
+        var item = service.get(section, id);
+        model.addAttribute("form", Map.of("code", item.getCode(), "name", item.getName(), "description", item.getDescription(),
+            "active", Boolean.toString(item.isActive()), "version", Long.toString(item.getVersion())));
+        return detailModel(section, id, model);
+    }
+    private String detailModel(String section, UUID id, Model model) {
+        common(section, model); model.addAttribute("editing", true);
+        var item = service.get(section, id); model.addAttribute("item", item);
+        if (!model.containsAttribute("assetForm")) model.addAttribute("assetForm", Map.of(
+            "frameWidth", item.getFrameWidth() == null ? "32" : item.getFrameWidth().toString(),
+            "frameHeight", item.getFrameHeight() == null ? "32" : item.getFrameHeight().toString(),
+            "frameCount", item.getFrameCount() == null ? "1" : item.getFrameCount().toString(),
+            "fps", item.getFps() == null ? "6" : item.getFps().toString()));
+        return "admin/world/edit";
+    }
+    @PostMapping("/{id}") String update(@PathVariable String section, @PathVariable UUID id, @RequestParam Map<String, String> form, Model model, RedirectAttributes redirect) {
+        try {
+            service.update(section, id, form); redirect.addFlashAttribute("message", "정보를 저장했습니다.");
+            return "redirect:/admin/" + section + "/" + id;
+        } catch (IllegalArgumentException exception) { model.addAttribute("error", exception.getMessage()); }
+        catch (ObjectOptimisticLockingFailureException exception) { model.addAttribute("error", "다른 창에서 변경되었습니다. 새로고침해주세요."); }
+        model.addAttribute("form", form); return detailModel(section, id, model);
+    }
+    @PostMapping("/{id}/asset") String upload(@PathVariable String section, @PathVariable UUID id, @RequestParam Map<String, String> form,
+            @RequestParam(name = "file", required = false) MultipartFile file, RedirectAttributes redirect) {
+        try { service.upload(section, id, form, file); redirect.addFlashAttribute("message", "PNG 에셋을 저장했습니다."); }
+        catch (IllegalArgumentException | StorageException exception) { redirect.addFlashAttribute("assetError", exception.getMessage()); }
+        catch (DataIntegrityViolationException | ObjectOptimisticLockingFailureException exception) { redirect.addFlashAttribute("assetError", "다른 창에서 에셋이 변경되었습니다. 새로고침해주세요."); }
+        redirect.addFlashAttribute("assetForm", form);
+        return "redirect:/admin/" + section + "/" + id + "#assets";
+    }
+    @GetMapping("/{id}/image") ResponseEntity<byte[]> image(@PathVariable String section, @PathVariable UUID id) {
+        return ResponseEntity.ok().contentType(MediaType.IMAGE_PNG).cacheControl(CacheControl.noStore()).body(service.image(section, id));
+    }
+    @PostMapping("/{id}/delete") String delete(@PathVariable String section, @PathVariable UUID id, RedirectAttributes redirect) {
+        service.delete(section, id); redirect.addFlashAttribute("message", "삭제했습니다."); return "redirect:/admin/" + section;
+    }
+}

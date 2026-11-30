@@ -1,0 +1,59 @@
+# JavaScript dependencies and build output
+node_modules/
+/dist/
+/release/
+.vite/
+coverage/
+*.tsbuildinfo
+
+# Spring Boot / Gradle output
+/backend/.gradle/
+/backend/build/
+/backend/out/
+/backend/bin/
+*.class
+
+# Environment variables (commit example files only)
+.env
+.env.*
+!.env.example
+!.env.sample
+
+# Local Spring configuration and credentials
+application-local.properties
+application-local.yml
+application-local.yaml
+application-secrets.properties
+application-secrets.yml
+application-secrets.yaml
+secrets/
+*.key
+*.pem
+*.p12
+*.pfx
+*.jks
+*.keystore
+
+# IDE and editor files
+.idea/
+.vscode/
+*.iml
+*.iws
+*.ipr
+*.swp
+*.swo
+*~
+
+# Logs and local database files
+logs/
+*.log
+*.log.*
+*.hprof
+*.heapdump
+*.mv.db
+*.trace.db
+
+# OS metadata
+.DS_Store
+Thumbs.db
+Desktop.ini
