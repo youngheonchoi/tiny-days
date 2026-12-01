@@ -9,9 +9,9 @@ import growBubble from '../assets/bubbles/grow.png';
 export type CareAnimal = Animal & {
   ownedAnimalId: string; fullness: number; health: number; intimacy: number;
   bubble: 'HEALTH' | 'HUNGER' | 'PET' | 'GROW' | null; nextPetAt: string | null; nextCheckAt: string;
-  toyItemId: string | null; canGrow: boolean; carePoints: number; petGain: number;
+  toyItemId: string | null; canGrow: boolean; carePoints: number; petGain: number; canName: boolean;
 };
-export type CareItem = { id: string; name: string; description: string; type: 'FOOD' | 'TOY'; price: string;
+export type CareItem = { id: string; name: string; description: string; type: 'FOOD' | 'TOY' | 'STRUCTURE' | 'MAP_TILE'; price: string;
   hasImage: boolean; grade: string; intimacyGain: number; quantity: string; equipped: string };
 export type CareAction = 'feed' | 'pet' | 'heal' | 'toy' | 'grow';
 export type CareResult = { animals: CareAnimal[]; points: string; message: string };
@@ -77,7 +77,17 @@ export function useAnimalCare() {
     return result.message;
     });
   };
+  const releaseAnimal = (id: string, reason: string) => change(async () => {
+    const result = await auth<{message: string}>('release-animal', {id, reason});
+    if (alive.current) setAnimals(current => current.filter(animal => animal.ownedAnimalId !== id));
+    return result.message;
+  });
   const purchases = useRef(new Map<string, string>());
+  const nameAnimal = (id: string, name: string) => change(async () => {
+    const result = await auth<CareResult>('name-animal', { id, name });
+    if (alive.current) setAnimals(result.animals);
+    return result.message;
+  });
   const receive = (result: CareResult) => {
     generation.current++;
     setAnimals(result.animals); setMessage(result.message);
@@ -88,8 +98,8 @@ export function useAnimalCare() {
     const result = await auth<CareItem[]>('buy-care-item', { itemId, requestId: purchases.current.get(itemId)! });
     purchases.current.delete(itemId);
     if (alive.current) setItems(result);
-    return '아이템을 받았어요. 인벤토리에 보관했어요.';
+    return '아이템을 받았어요. 가방에 보관했어요.';
   });
   return { animals, items, loading, busy, error: actionError || error, message,
-    refresh: () => { setActionError(''); return refresh(); }, receive, act, buy };
+    refresh: () => { setActionError(''); return refresh(); }, receive, act, buy, nameAnimal, releaseAnimal };
 }

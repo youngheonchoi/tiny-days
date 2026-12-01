@@ -24,16 +24,18 @@ public class AnimalCareService {
     private final WorldAssetRepository items;
     private final AnimalShelterService shelter;
     private final JdbcTemplate jdbc;
+    private final AnimalCollectionService collection;
     private final SecureRandom random=new SecureRandom();
     public AnimalCareService(MemberRepository members,FarmRepository farms,FarmAnimalRepository owned,
             AnimalRepository animals,AnimalAssetRepository assets,FarmInventoryRepository inventory,
-            WorldAssetRepository items,AnimalShelterService shelter,JdbcTemplate jdbc) {
+            WorldAssetRepository items,AnimalShelterService shelter,JdbcTemplate jdbc,AnimalCollectionService collection) {
         this.members=members; this.farms=farms; this.owned=owned; this.animals=animals; this.assets=assets;
         this.inventory=inventory; this.items=items; this.shelter=shelter; this.jdbc=jdbc;
+        this.collection=collection;
     }
     public record State(UUID id,UUID ownedAnimalId,String name,String description,boolean active,boolean hasImage,
             int fullness,int health,int intimacy,String bubble,Instant nextPetAt,Instant nextCheckAt,
-            UUID toyItemId,boolean canGrow,long carePoints,int petGain) {}
+            UUID toyItemId,boolean canGrow,long carePoints,int petGain,boolean canName) {}
     public record Result(List<State> animals,String points,String message) {}
     public record ShopItem(UUID id,String name,String description,String type,String price,boolean hasImage,
             String grade,int intimacyGain,String quantity,String equipped) {}
@@ -43,7 +45,7 @@ public class AnimalCareService {
         return farms.findByMemberId(memberId).orElseThrow(()->conflict("농장을 먼저 만들어주세요."));
     }
     private FarmAnimal entry(Farm farm,UUID id) {
-        return owned.findById(id).filter(a->a.getFarmId().equals(farm.getId()))
+        return owned.findById(id).filter(a->!a.isSheltered()&&a.getFarmId().equals(farm.getId()))
             .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"보유한 동물을 찾을 수 없어요."));
     }
     public void refresh(UUID memberId) { var farm=lock(memberId); advance(farm,Instant.now()); }
@@ -77,11 +79,23 @@ public class AnimalCareService {
         return shelter.ownedList(memberId).stream().map(a->{
             var e=entries.get(a.ownedAnimalId()); var animal=animals.findById(e.getAnimalId()).orElseThrow();
             boolean grow=e.getFullness()==100&&e.getHealth()==100&&e.getIntimacy()==100&&validCandidates(candidates(animal));
-            String bubble=e.getHealth()<100?"HEALTH":e.getFullness()<50?"HUNGER":e.petReady(now)?"PET":grow?"GROW":null;
+            String bubble=e.getHealth()<100?"HEALTH":e.getFullness()<100?"HUNGER":e.petReady(now)?"PET":grow?"GROW":null;
             return new State(a.id(),a.ownedAnimalId(),a.name(),a.description(),a.active(),a.hasImage(),
                 e.getFullness(),e.getHealth(),e.getIntimacy(),bubble,e.getPettedAt()==null?null:e.getPettedAt().plusSeconds(3600),
-                e.getCheckedAt().plusSeconds(3600),e.getToyItemId(),grow,root(animal).getCarePoints(),toyGain(e.getToyItemId()));
+                e.getCheckedAt().plusSeconds(3600),e.getToyItemId(),grow,root(animal).getCarePoints(),toyGain(e.getToyItemId()),e.getCustomName()==null);
         }).toList();
+    }
+    public Result nameAnimal(UUID memberId,UUID id,String name) {
+        var farm=lock(memberId);
+        var animal=entry(farm,id);
+        if(animal.getCustomName()!=null) throw conflict("이미 이름을 지은 동물이에요.");
+        String value=name==null?"":name.strip();
+        if(value.isEmpty()||value.length()>10||value.codePoints().allMatch(Character::isSpaceChar)
+                ||value.codePoints().anyMatch(Character::isISOControl)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"동물 이름은 1~10자로 입력해주세요.");
+        }
+        animal.setCustomName(value);
+        return new Result(states(memberId,farm,Instant.now()),Long.toString(farm.getPoints()),"동물 이름을 저장했어요.");
     }
     public Result act(UUID memberId,UUID id,String action,UUID itemId) {
         var farm=lock(memberId); var now=Instant.now(); advance(farm,now);
@@ -99,7 +113,7 @@ public class AnimalCareService {
             case "pet" -> {
                 // Higher-priority sickness/hunger bubbles hide the pet request.
                 // Ordinary petting must not consume that request's cooldown or grant rewards.
-                boolean requested=e.getHealth()==100&&e.getFullness()>=50&&e.petReady(now);
+                boolean requested=e.getHealth()==100&&e.getFullness()==100&&e.petReady(now);
                 int gain=requested?e.pet(now,toyGain(e.getToyItemId())):0;
                 if(gain>0) { reward(farm,animal); message="쓰다듬었어요. 친밀도 +"+gain+"%!"; }
                 else if(!requested) message="쓰다듬었어요. 하트 말풍선이 있을 때 친밀도와 포인트를 받아요.";
@@ -124,6 +138,8 @@ public class AnimalCareService {
                 if(e.getFullness()!=100||e.getHealth()!=100||e.getIntimacy()!=100||!validCandidates(children)) throw conflict("지금은 성장할 수 없어요. 상태와 성장 후보를 확인해주세요.");
                 Animal selected=pickCandidate(children,random.nextInt(10000));
                 jdbc.update("insert into gm_animal_evolution(evolution_id,farm_animal_id,from_animal_id,to_animal_id) values(?,?,?,?)",UUID.randomUUID(),id,animal.getId(),selected.getId());
+                collection.register(farm.getId(),animal.getId());
+                collection.register(farm.getId(),selected.getId());
                 e.evolve(selected.getId()); message=selected.getName()+"(으)로 성장했어요!";
             }
             default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"알 수 없는 돌봄 행동이에요.");
@@ -151,7 +167,7 @@ public class AnimalCareService {
         var farm=selected.get();
         var stock=new HashMap<UUID,Long>(); inventory.findAllByFarmId(farm.getId()).forEach(i->stock.put(i.getWorldAssetId(),i.getQuantity()));
         var equipped=new HashMap<UUID,Long>(); owned.findByFarmId(farm.getId()).stream().filter(a->a.getToyItemId()!=null).forEach(a->equipped.merge(a.getToyItemId(),1L,Long::sum));
-        return items.findAll().stream().filter(i->i.isActive()&&(i.getType().equals("FOOD")||i.getType().equals("TOY")))
+        return items.findAll().stream().filter(WorldAsset::isActive)
             .sorted(Comparator.comparing(WorldAsset::getType).thenComparing(WorldAsset::getCode)).map(i->{
                 String grade=""; int gain=0;
                 if(i.getType().equals("TOY")) {
@@ -163,7 +179,7 @@ public class AnimalCareService {
             }).toList();
     }
     public WorldAsset shopImage(UUID id) {
-        return items.findById(id).filter(i->i.isActive()&&Set.of("FOOD","TOY").contains(i.getType())&&i.getObjectKey()!=null)
+        return items.findById(id).filter(i->i.isActive()&&i.getObjectKey()!=null)
             .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"아이템 이미지가 없어요."));
     }
     public List<ShopItem> buy(UUID memberId,UUID itemId,UUID requestId) {
@@ -173,11 +189,12 @@ public class AnimalCareService {
             if(!farm.getId().equals(previous.getFirst().get("farm_id"))||!itemId.equals(previous.getFirst().get("item_id"))) throw conflict("이미 사용된 구매 요청이에요.");
             return shop(memberId);
         }
-        var item=items.findById(itemId).filter(i->i.isActive()&&(i.getType().equals("FOOD")||i.getType().equals("TOY")))
+        var item=items.findById(itemId).filter(WorldAsset::isActive)
             .orElseThrow(()->conflict("구입할 수 없는 아이템이에요."));
+        var stock=inventory.findByFarmIdAndWorldAssetId(farm.getId(),itemId);
+        if(item.getType().equals("MAP_TILE")&&stock.isPresent()) throw conflict("이미 보유한 바닥이에요.");
         if(farm.getPoints()<item.getPrice()) throw conflict("포인트가 부족해요.");
         if(item.getPrice()>0) farm.spendPoints(item.getPrice());
-        var stock=inventory.findByFarmIdAndWorldAssetId(farm.getId(),itemId);
         if(stock.isPresent()) stock.get().addOne(); else inventory.save(new FarmInventoryItem(farm.getId(),itemId,item.getType(),1));
         jdbc.update("insert into gm_item_purchase(purchase_id,farm_id,item_id) values(?,?,?)",requestId,farm.getId(),itemId);
         inventory.flush(); farms.flush(); return shop(memberId);

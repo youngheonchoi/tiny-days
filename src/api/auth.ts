@@ -1,5 +1,5 @@
 export type Profile = { authenticated: boolean; nickname?: string; farmName?: string | null; farmGrade?: string | null; farmGradeName?: string | null; points?: string | null; totalEarnedPoints?: string | null };
-export type AuthOperation = 'food-drops' | 'drop-food' | 'eat-food-drop' | 'animal-care' | 'care-item-image' | 'care-shop' | 'buy-care-item' | 'state' | 'login' | 'poll' | 'cancel' | 'farm-name' | 'logout' | 'floor' | 'tiles' | 'equip-tile' | 'decorations' | 'decoration-image' | 'inventory-image' | 'place-decoration' | 'move-decoration' | 'remove-decoration' | 'shelter-animals' | 'shelter-animal-image' | 'adopt-animal' | 'owned-animals' | 'owned-animal-image';
+export type AuthOperation = 'release-animal' | 'shelter-intakes' | 'animal-collection' | 'collection-animal-image' | 'food-drops' | 'drop-food' | 'eat-food-drop' | 'animal-care' | 'name-animal' | 'care-item-image' | 'care-shop' | 'buy-care-item' | 'state' | 'login' | 'poll' | 'cancel' | 'farm-name' | 'logout' | 'floor' | 'tiles' | 'equip-tile' | 'decorations' | 'decoration-image' | 'inventory-image' | 'place-decoration' | 'move-decoration' | 'remove-decoration' | 'shelter-animals' | 'shelter-animal-image' | 'adopt-animal' | 'owned-animals' | 'owned-animal-image';
 export type PollResult = { pending: boolean; profile?: Profile };
 const base = ((import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api').replace(/\/$/, '') + '/client');
 let token = sessionStorage.getItem('tiny-days-session');
@@ -46,9 +46,14 @@ async function webAuth(operation: AuthOperation, payload: Record<string, string>
   if (operation === 'drop-food') return request('/farm/animals/food-drops', {id: payload.id, itemId: payload.itemId, position: Number(payload.position), startY: Number(payload.startY)}, true);
   if (operation === 'eat-food-drop') return request('/farm/animals/food-drops/' + encodeURIComponent(payload.id) + '/eat', {animalId: payload.animalId}, true);
   if (operation === 'animal-care') return request('/farm/animals/' + encodeURIComponent(payload.id) + '/' + encodeURIComponent(payload.action), {itemId: payload.itemId || null}, true);
+  if (operation === 'name-animal') return request('/farm/animals/' + encodeURIComponent(payload.id) + '/name', {name: payload.name}, true);
   if (operation === 'care-item-image') return request('/farm/animals/shop/' + encodeURIComponent(payload.id) + '/image', undefined, true);
   if (operation === 'care-shop') return request('/farm/animals/shop', undefined, true);
   if (operation === 'buy-care-item') return request('/farm/animals/shop/buy', {itemId: payload.itemId, requestId: payload.requestId}, true);
+  if (operation === 'release-animal') return request('/shelter/intakes', {id: payload.id, reason: payload.reason}, true);
+  if (operation === 'shelter-intakes') return request('/shelter/intakes?page=' + encodeURIComponent(payload.page || '0'), undefined, true);
+  if (operation === 'animal-collection') return request('/collection/animals', undefined, true);
+  if (operation === 'collection-animal-image') return request('/collection/animals/' + encodeURIComponent(payload.id) + '/image', undefined, true);
   if (operation === 'owned-animals') return request('/farm/animals', undefined, true);
   if (operation === 'owned-animal-image') return request('/farm/animals/' + encodeURIComponent(payload.id) + '/image', undefined, true);
   if (operation === 'adopt-animal') return request('/shelter/animals/' + encodeURIComponent(payload.id) + '/adopt', {}, true);

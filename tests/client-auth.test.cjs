@@ -71,7 +71,7 @@ test('farm food routes validate reservation IDs, animal IDs and normalized drop 
  } finally { fs.rmSync(directory,{recursive:true,force:true}); }
 });
 
-test('care bridge accepts only known animal actions and UUID purchase requests',async()=>{
+test('care bridge validates animal actions, names, and purchase requests',async()=>{
  const directory=fs.mkdtempSync(path.join(os.tmpdir(),'tiny-days-care-auth-'));
  const calls=[];
  try {
@@ -82,13 +82,18 @@ test('care bridge accepts only known animal actions and UUID purchase requests',
   await auth.handle('buy-care-item',{itemId:attemptId,requestId:attemptId});
   await auth.handle('animal-care',{id:attemptId,action:'feed',itemId:attemptId});
   await auth.handle('animal-care',{id:attemptId,action:'toy',itemId:''});
+  await auth.handle('name-animal',{id:attemptId,name:' 토리 '});
   assert.equal(calls[0].route,'/api/client/farm/animals/shop');
   assert.deepEqual(calls[1].body,{itemId:attemptId,requestId:attemptId});
   assert.equal(calls[2].route,'/api/client/farm/animals/'+attemptId+'/feed');
   assert.deepEqual(calls[3].body,{itemId:null});
+  assert.deepEqual(calls[4],{route:'/api/client/farm/animals/'+attemptId+'/name',method:'POST',body:{name:'토리'}});
   for(const payload of [{id:'../me',action:'feed'},{id:attemptId,action:'delete'},{id:attemptId,action:'pet',itemId:'../x'}]) await assert.rejects(auth.handle('animal-care',payload));
   await assert.rejects(auth.handle('buy-care-item',{itemId:attemptId,requestId:'bad'}));
-  assert.equal(calls.length,4);
+  await assert.rejects(auth.handle('name-animal',{id:'../me',name:'토리'}));
+  await assert.rejects(auth.handle('name-animal',{id:attemptId,name:' '}));
+  await assert.rejects(auth.handle('name-animal',{id:attemptId,name:'가'.repeat(11)}));
+  assert.equal(calls.length,5);
  } finally { fs.rmSync(directory,{recursive:true,force:true}); }
 });
 
@@ -112,6 +117,8 @@ test('decoration routes validate identifiers, positions and versions before send
   await auth.handle('owned-animals');
   await auth.handle('owned-animal-image',{id:item});
   await auth.handle('adopt-animal',{id:item});
+  await auth.handle('animal-collection');
+  await auth.handle('collection-animal-image',{id:item});
   assert.equal(calls[0].route,'/api/client/farm/decorations');
   assert.equal(calls[1].route,'/api/client/farm/decorations/items/'+item+'/image');
   assert.deepEqual(calls[2].body,{id:attemptId,itemId:item,position:0.25});
@@ -125,6 +132,8 @@ test('decoration routes validate identifiers, positions and versions before send
   assert.equal(calls[10].route,'/api/client/shelter/animals/'+item+'/adopt');
   assert.equal(calls[10].method,'POST');
   assert.deepEqual(calls[10].body,{});
+  assert.equal(calls[11].route,'/api/client/collection/animals');
+  assert.equal(calls[12].route,'/api/client/collection/animals/'+item+'/image');
   for(const payload of [{id:'../floor',itemId:item,position:'0.5'},{id:attemptId,itemId:item,position:''},{id:attemptId,itemId:item,position:'NaN'},{id:attemptId,itemId:item,position:'2'}])
    await assert.rejects(auth.handle('place-decoration',payload));
   await assert.rejects(auth.handle('remove-decoration',{id:attemptId,version:'-1'}));
@@ -132,6 +141,7 @@ test('decoration routes validate identifiers, positions and versions before send
   await assert.rejects(auth.handle('shelter-animal-image',{id:'../animals'}));
   await assert.rejects(auth.handle('owned-animal-image',{id:'../animals'}));
   await assert.rejects(auth.handle('adopt-animal',{id:'../animals'}));
-  assert.equal(calls.length,11);
+  await assert.rejects(auth.handle('collection-animal-image',{id:'../animals'}));
+  assert.equal(calls.length,13);
  } finally { fs.rmSync(directory,{recursive:true,force:true}); }
 });

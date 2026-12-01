@@ -4,6 +4,7 @@ import { auth } from '../api/auth';
 import type { CareAnimal, CareItem } from '../api/care';
 import type { FloorTile } from './FarmFloor';
 import DecorationSprite from './DecorationSprite';
+import Toast from '../ui/Toast';
 import { assignFood } from './food-motion';
 
 export type FoodDrop = { id: string; itemId: string; position: number; startY: number; createdAt: string; landedAt: string; expiresAt: string };
@@ -33,7 +34,7 @@ export function useFarmFeeding(options: Options) {
     availableDrops.current = state.drops;
     setDrops(state.drops);
     if (state.returned) {
-      setMessage(`남은 먹이 ${state.returned}개를 인벤토리로 회수했어요.`);
+      setMessage(`남은 먹이 ${state.returned}개를 가방으로 회수했어요.`);
       window.dispatchEvent(new Event('care-changed'));
     }
   }, []);
@@ -160,7 +161,8 @@ export function FarmFeedControls({ feeding, items, floorHeight }: { feeding: Ret
         const x = Math.max(12, Math.min(rect.width - 12, e.clientX - rect.left));
         feeding.place(x / rect.width, Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height)));
       }}><span>{feeding.placing ? '먹이를 놓는 중…' : '클릭해서 먹이 놓기 · Esc / 우클릭으로 종료'}</span></div>}
-    {(feeding.error || feeding.message) && <p className="farm-food-notice" role={feeding.error ? 'alert' : 'status'}>{feeding.error || feeding.message}</p>}
+    {feeding.error && <p className="farm-food-notice" role="alert">{feeding.error}</p>}
+    <Toast message={feeding.error ? '' : feeding.message} />
   </>;
 }
 

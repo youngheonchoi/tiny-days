@@ -83,7 +83,7 @@ function hideFarm() { endAdjustment(); farm?.hide(); }
 
 function openDashboard() {
   if (dashboard && !dashboard.isDestroyed()) { dashboard.show(); dashboard.focus(); return; }
-  dashboard = new BrowserWindow({ width: 1120, height: 760, resizable: false, maximizable: false, fullscreenable: false, backgroundColor: '#f5f3eb', title: 'Tiny Days', icon: path.join(__dirname, 'assets/app.ico'), autoHideMenuBar: true, webPreferences });
+  dashboard = new BrowserWindow({ width: 1220, height: 860, resizable: false, maximizable: false, fullscreenable: false, backgroundColor: '#f5f3eb', title: 'Tiny Days', icon: path.join(__dirname, 'assets/app.ico'), autoHideMenuBar: true, webPreferences });
   loadView(dashboard, 'dashboard');
   dashboard.setOpacity(0.1 + dashboardOpacity * 0.009);
   dashboard.on('close', (event) => {
@@ -149,7 +149,7 @@ else {
             target.webContents.send('inventory:changed');
           }
         }
-        if (operation === 'adopt-animal' && farm && !farm.isDestroyed()) farm.webContents.send('farm:animals-changed');
+        if (['adopt-animal','name-animal','release-animal'].includes(operation) && farm && !farm.isDestroyed()) farm.webContents.send('farm:animals-changed');
         if (operation === 'equip-tile' && farm && !farm.isDestroyed()) farm.webContents.send('farm:floor-changed');
         if (['place-decoration','move-decoration','remove-decoration'].includes(operation)) {
           if (farm && !farm.isDestroyed()) farm.webContents.send('farm:decorations-changed');

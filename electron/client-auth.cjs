@@ -104,11 +104,30 @@ async function createClientAuth({directory, safeStorage, openExternal, onProfile
       return api('farm/animals/'+payload.id+'/'+payload.action,{itemId:payload.itemId||null},true);
     }
     if(operation==='shelter-animals') return api('shelter/animals',undefined,true);
+    if(operation==='shelter-intakes') {
+      const page=payload.page||'0';
+      if(!/^\d{1,6}$/.test(page)) throw new Error('Invalid page');
+      return api('shelter/intakes?page='+page,undefined,true);
+    }
+    if(operation==='release-animal') {
+      if(typeof payload.id!=='string'||!/^[a-f0-9-]{36}$/i.test(payload.id)||typeof payload.reason!=='string'||!payload.reason.trim()||payload.reason.length>500) throw new Error('사유는 1~500자로 입력해주세요.');
+      return api('shelter/intakes',{id:payload.id,reason:payload.reason},true);
+    }
+    if(operation==='animal-collection') return api('collection/animals',undefined,true);
+    if(operation==='collection-animal-image') {
+      if(typeof payload.id!=='string' || !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(payload.id)) throw new Error('Invalid animal ID');
+      return api('collection/animals/'+payload.id+'/image',undefined,true);
+    }
     if(operation==='owned-animals') return api('farm/animals',undefined,true);
-    if(['shelter-animal-image','owned-animal-image','adopt-animal'].includes(operation)) {
+    if(['shelter-animal-image','owned-animal-image','adopt-animal','name-animal'].includes(operation)) {
       if(typeof payload.id!=='string' || !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(payload.id)) throw new Error('Invalid animal ID');
       if(operation==='owned-animal-image') return api('farm/animals/'+payload.id+'/image',undefined,true);
       if(operation==='adopt-animal') return api('shelter/animals/'+payload.id+'/adopt',{},true);
+      if(operation==='name-animal') {
+        const name=typeof payload.name==='string'?payload.name.trim():'';
+        if(!name||name.length>10) throw new Error('동물 이름은 1~10자로 입력해주세요.');
+        return api('farm/animals/'+payload.id+'/name',{name},true);
+      }
       return api('shelter/animals/'+payload.id+'/image',undefined,true);
     }
     if(operation==='floor')return api('floor',undefined,true);

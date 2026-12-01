@@ -4,6 +4,8 @@ import com.tinydays.backend.storage.*;
 import com.tinydays.backend.farm.FarmRepository;
 import com.tinydays.backend.member.MemberRepository;
 import java.util.*;
+import java.time.*;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,23 +21,33 @@ public class AnimalShelterService {
     private final FarmRepository farms;
     private final MemberRepository members;
     private final FarmAnimalRepository owned;
+    private final AnimalCollectionService collection;
+    private final JdbcTemplate jdbc;
+    private final DailyShelterVisitorService daily;
     private final JsonMapper json=JsonMapper.builder().build();
     public AnimalShelterService(AnimalRepository animals, AnimalAssetRepository assets, AnimalAssetStorage storage,
-                                FarmRepository farms, MemberRepository members, FarmAnimalRepository owned) {
+                                FarmRepository farms, MemberRepository members, FarmAnimalRepository owned,AnimalCollectionService collection,JdbcTemplate jdbc,DailyShelterVisitorService daily) {
         this.animals=animals; this.assets=assets; this.storage=storage;
         this.farms=farms; this.members=members; this.owned=owned;
+        this.collection=collection;
+        this.jdbc=jdbc;
+        this.daily=daily;
     }
     public record Visitor(UUID id,String name,String description,boolean active,boolean hasImage,boolean owned) {}
     public record Owned(UUID id,UUID ownedAnimalId,String name,String description,boolean active,boolean hasImage) {}
     public record Clip(int startFrame,int frameCount,int fps,boolean loop) {}
     public record Preview(String imageDataUrl,int imageWidth,int frameWidth,int frameHeight,int frameCount,int fps,int startFrame,Map<String,Clip> animations) {}
+    @Transactional
     public List<Visitor> list(UUID memberId) {
-        var registered=animals.findByActiveTrueOrderByNameAscCodeAsc().stream().filter(a->a.getParentAnimalId()==null).toList();
+        var visitDate=visitDate(Instant.now());
+        var registered=daily.visitor(visitDate).stream().toList();
         if(registered.isEmpty()) return List.of();
         var withImages=new HashSet<UUID>();
         assets.findByAnimalIdIn(registered.stream().map(Animal::getId).toList()).forEach(a->withImages.add(a.getAnimalId()));
         var adopted=new HashSet<UUID>();
-        farms.findByMemberId(memberId).ifPresent(farm->owned.findByFarmId(farm.getId()).forEach(a->adopted.add(a.getAnimalId())));
+        farms.findByMemberId(memberId).ifPresent(farm->adopted.addAll(jdbc.query(
+            "select animal_id from gm_shelter_adoption where farm_id=? and visit_date=?",
+            (row,index)->row.getObject(1,UUID.class),farm.getId(),visitDate)));
         return registered.stream().map(a->new Visitor(a.getId(),a.getName(),a.getDescription(),true,withImages.contains(a.getId()),adopted.contains(a.getId()))).toList();
     }
     public Preview preview(UUID animalId) {
@@ -54,7 +66,8 @@ public class AnimalShelterService {
         assets.findByAnimalIdIn(ids).forEach(asset->withImages.add(asset.getAnimalId()));
         return entries.stream().map(entry->{
             var animal=byAnimal.get(entry.getAnimalId());
-            return new Owned(animal.getId(),entry.getId(),animal.getName(),animal.getDescription(),animal.isActive(),withImages.contains(animal.getId()));
+            String name=Objects.requireNonNullElse(entry.getCustomName(),animal.getName());
+            return new Owned(animal.getId(),entry.getId(),name,animal.getDescription(),animal.isActive(),withImages.contains(animal.getId()));
         }).sorted(Comparator.comparing(Owned::name).thenComparing(Owned::id)).toList();
     }
     @Transactional
@@ -62,14 +75,30 @@ public class AnimalShelterService {
         members.lockById(memberId).filter(member->member.isActive()).orElseThrow(()->new ResponseStatusException(HttpStatus.UNAUTHORIZED));
         var farm=farms.findByMemberId(memberId).orElseThrow(()->new ResponseStatusException(HttpStatus.CONFLICT,"농장을 먼저 만들어주세요."));
         animals.findById(animalId).filter(a->a.isActive()&&a.getParentAnimalId()==null).orElseThrow(()->new ResponseStatusException(HttpStatus.CONFLICT,"현재 데려갈 수 없는 동물이에요."));
-        if(!owned.existsByFarmIdAndAnimalId(farm.getId(),animalId)) owned.saveAndFlush(new FarmAnimal(farm.getId(),animalId));
+        var date=visitDate(Instant.now());
+        if(daily.visitor(date).filter(a->a.getId().equals(animalId)).isEmpty())
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"오늘 방문한 동물만 데려갈 수 있어요. 목록을 다시 확인해주세요.");
+        int adopted=jdbc.queryForObject("select count(*) from gm_shelter_adoption where farm_id=? and animal_id=? and visit_date=?",
+            Integer.class,farm.getId(),animalId,date);
+        if(adopted==0) {
+            owned.saveAndFlush(new FarmAnimal(farm.getId(),animalId));
+            jdbc.update("insert into gm_shelter_adoption(farm_id,animal_id,visit_date) values(?,?,?)",farm.getId(),animalId,date);
+        }
+        collection.register(farm.getId(),animalId);
         return ownedList(memberId);
+    }
+    static LocalDate visitDate(Instant now) {
+        return now.atZone(ZoneId.of("Asia/Seoul")).minusHours(9).toLocalDate();
     }
     public Preview ownedPreview(UUID memberId,UUID ownedId) {
         var farm=farms.findByMemberId(memberId).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));
-        var entry=owned.findById(ownedId).filter(animal->animal.getFarmId().equals(farm.getId()))
+        var entry=owned.findById(ownedId).filter(animal->!animal.isSheltered()&&animal.getFarmId().equals(farm.getId()))
             .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"보유한 동물을 찾을 수 없어요."));
         return previewAsset(entry.getAnimalId());
+    }
+    public Preview collectionPreview(UUID animalId) {
+        animals.findById(animalId).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));
+        return previewAsset(animalId);
     }
     private Preview previewAsset(UUID animalId) {
         var asset=assets.findByAnimalIdOrderByGrowthStageAscActionAsc(animalId).stream()

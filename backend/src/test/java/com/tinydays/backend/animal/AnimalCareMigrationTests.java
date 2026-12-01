@@ -8,6 +8,25 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.*;
 
 class AnimalCareMigrationTests {
+    @Test void collectionBackfillsCurrentAndPreviouslyEvolvedAnimals() throws Exception {
+        String url="jdbc:h2:mem:"+UUID.randomUUID()+";MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1";
+        Flyway.configure().dataSource(url,"sa","").target("15").load().migrate();
+        try(var c=DriverManager.getConnection(url,"sa","");var sql=c.createStatement()) {
+            String farm=UUID.randomUUID().toString(),root=UUID.randomUUID().toString(),child=UUID.randomUUID().toString(),owned=UUID.randomUUID().toString();
+            sql.executeUpdate("insert into mb_member(member_id,email,nickname,reg_dtm,mod_dtm) values('"+farm+"','collection@example.com','owner',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)");
+            sql.executeUpdate("insert into gm_farm(farm_id,member_id,name,reg_dtm) values('"+farm+"','"+farm+"','collection',CURRENT_TIMESTAMP)");
+            for(String id:new String[]{root,child}) sql.executeUpdate("insert into gm_animal(animal_id,code,name,reg_dtm,mod_dtm) values('"+id+"','"+id+"','animal',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)");
+            sql.executeUpdate("insert into gm_farm_animal(farm_animal_id,farm_id,animal_id,reg_dtm) values('"+owned+"','"+farm+"','"+child+"',CURRENT_TIMESTAMP)");
+            sql.executeUpdate("insert into gm_animal_evolution(evolution_id,farm_animal_id,from_animal_id,to_animal_id) values('"+UUID.randomUUID()+"','"+owned+"','"+root+"','"+child+"')");
+            Flyway.configure().dataSource(url,"sa","").load().migrate();
+            try(var rs=sql.executeQuery("select count(*) from gm_shelter_adoption where farm_id='"+farm+"'")) {
+                assertThat(rs.next()).isTrue(); assertThat(rs.getInt(1)).isEqualTo(1);
+            }
+            try(var rs=sql.executeQuery("select count(*) from gm_animal_collection where farm_id='"+farm+"'")) {
+                assertThat(rs.next()).isTrue(); assertThat(rs.getInt(1)).isEqualTo(2);
+            }
+        }
+    }
     @Test void upgradingKeepsOwnershipAndStartsExistingAnimalsAtFreshState() throws Exception {
         String url="jdbc:h2:mem:"+UUID.randomUUID()+";MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1";
         Flyway.configure().dataSource(url,"sa","").target("11").load().migrate();

@@ -77,7 +77,6 @@ public class WorldAssetService {
         repository.flush();
     }
     private void configurePrice(WorldAsset asset,Map<String,String> form) {
-        if(!Set.of("FOOD","TOY").contains(asset.getType())) return;
         var copy=new HashMap<>(form); copy.putIfAbsent("price",Long.toString(asset.getPrice()));
         asset.setPrice(FormValues.number(copy,"price","가격",0,1000000));
     }

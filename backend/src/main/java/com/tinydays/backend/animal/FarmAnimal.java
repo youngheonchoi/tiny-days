@@ -10,6 +10,7 @@ public class FarmAnimal {
     @Id @Column(name="farm_animal_id") private UUID id;
     @Column(name="farm_id",nullable=false) private UUID farmId;
     @Column(name="animal_id",nullable=false) private UUID animalId;
+    @Column(name="custom_name",length=20) private String customName;
     // Retained only for compatibility with already-applied database migrations.
     @Column(name="growth_stage",nullable=false) private int legacyGrowthStage=1;
     @Column(name="reg_dtm",nullable=false) private Instant createdAt;
@@ -20,12 +21,17 @@ public class FarmAnimal {
     @Column(name="last_pet_dtm") private Instant pettedAt;
     @Column(name="toy_item_id") private UUID toyItemId;
     protected FarmAnimal() {}
+    @Column(nullable=false) private boolean sheltered;
+    public boolean isSheltered() { return sheltered; }
+    public void shelter() { sheltered=true; toyItemId=null; }
     public FarmAnimal(UUID farmId,UUID animalId) {
         id=UUID.randomUUID(); this.farmId=farmId; this.animalId=animalId; createdAt=Instant.now(); checkedAt=createdAt;
     }
     public UUID getId() { return id; }
     public UUID getFarmId() { return farmId; }
     public UUID getAnimalId() { return animalId; }
+    public String getCustomName() { return customName; }
+    public void setCustomName(String name) { customName=name; }
     public int getFullness() { return fullness; }
     public int getHealth() { return health; }
     public int getIntimacy() { return intimacy; }

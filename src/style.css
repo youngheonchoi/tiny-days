@@ -44,6 +44,21 @@
 .weather-source{font-size:10px;color:#826846;margin:8px 0 0;line-height:1.6}
 
 .farm-name-field{display:flex;align-items:center;gap:12px}.farm-name-field input{flex:1;min-width:0;width:0}.farm-name-field>span{flex-shrink:0;font-size:14px;color:#51321e}
+.animal-card-title{display:flex;align-items:center;gap:4px;margin:14px 0 6px}
+.shelter-animal-card .animal-card-title h3{min-width:0;margin:0}
+.animal-name-edit{display:grid;place-items:center;flex-shrink:0;width:24px;height:24px;padding:0;border-radius:5px;background:transparent;color:#88501f}
+.animal-name-edit:hover:not(:disabled){background:#fff0c7;color:#59351d}
+.animal-name-edit:disabled{opacity:.5}
+.owned-animals .shelter-animal-card{background:#d5e2e8;border-color:#b6cbd5}
+.owned-animals .shelter-animal-preview{background:#fff}
+.toast{position:fixed;left:50%;bottom:48px;transform:translateX(-50%);z-index:1100;width:max-content;max-width:calc(100vw - 32px);pointer-events:none}
+.toast-message{padding:12px 18px;border-radius:10px;background:#513b2e;color:#fffaf0;box-shadow:0 4px 18px #51321e33;font-size:13px;line-height:1.6;overflow-wrap:anywhere;text-align:center}
+.shop-item-image{position:relative;display:flex;align-items:center;justify-content:center;width:64px;height:64px;flex-shrink:0;outline-offset:4px}
+.shop-item-tooltip{display:none;position:absolute;top:100%;left:100%;z-index:20;width:220px;max-width:calc(100vw - 32px);padding:12px;border:1px solid #b88d4b;border-radius:8px;background:#fff9e9;box-shadow:0 4px 16px #51321e26;overflow-wrap:anywhere;white-space:pre-wrap}
+.shop-item-image:hover .shop-item-tooltip,.shop-item-image:focus .shop-item-tooltip{display:block}
+.shop-item-tooltip p+p{margin-top:6px}
+.care-shop-list button:disabled{opacity:.5;cursor:default}
+.shop-empty{margin:20px 0;font-size:11px;line-height:1.7;color:#91724f}
 .account-grade{position:absolute;top:12px;left:12px;display:flex;align-items:center;gap:6px;margin:0;font-size:13px;font-weight:600;color:#51321e}.account-grade-icon{position:relative;display:block;width:32px;height:32px;overflow:hidden;flex-shrink:0}.account-grade-icon img{position:absolute;display:block;max-width:none}
 
 .account-points-label{margin:12px 0 5px;font-size:11px;color:#806343}
@@ -55,9 +70,9 @@
 .farm-animal{position:absolute;left:0;bottom:-1px;pointer-events:auto;padding:0;border:0;background:transparent;cursor:pointer;touch-action:manipulation}
 .farm-animal canvas{pointer-events:none}
 .animal-bubble{position:absolute;left:calc(50% + 12px);bottom:calc(100% - 20px);transform:translateX(-50%);display:block;width:32px;height:32px;overflow:hidden;pointer-events:none;image-rendering:pixelated}
-.animal-stats{display:grid;gap:8px;width:100%;margin:12px 0;color:#785d3d;font-size:12px}.animal-stats label{display:grid;gap:4px}.animal-stats label>span{display:flex;justify-content:space-between}.animal-stats progress{display:block;width:100%;height:7px;accent-color:#95a65f}.animal-stats .animal-need{margin:3px 0;color:#9b6741;font-size:12px}.animal-stats .need-HEALTH{color:#b54a40}
+.animal-stats{display:grid;gap:8px;width:100%;margin:12px 0;color:#785d3d;font-size:12px}.animal-stats label{display:grid;gap:4px}.animal-stats label>span{display:flex;justify-content:space-between}.animal-stats progress{display:block;width:100%;height:7px;appearance:none;border:0;border-radius:4px;overflow:hidden;background:#fff;accent-color:#e895b3}.animal-stats progress::-webkit-progress-bar{background:#fff;border-radius:4px}.animal-stats progress::-webkit-progress-value{background:#e895b3;border-radius:4px}.animal-stats progress::-moz-progress-bar{background:#e895b3;border-radius:4px}.animal-stats .animal-need{margin:3px 0;color:#9b6741;font-size:12px}.animal-stats .need-HEALTH{color:#b54a40}
 .animal-actions{display:grid;gap:8px;width:100%;margin-top:10px}.animal-actions small{font-size:11px;line-height:1.6;color:#91724f}.animal-action-row{display:flex;gap:6px;align-items:center}.animal-action-row select{flex:1;width:0;min-width:0;max-width:100%;padding:8px 5px;border:1px solid #d7bf99;border-radius:5px;background:#fffaf0;color:#785d3d;font:inherit;font-size:12px}.animal-actions button{font-size:12px;min-height:34px;padding:8px 10px;white-space:nowrap}.animal-actions button:disabled{opacity:.5;cursor:default}.care-message{padding:10px 12px;background:#e9efdc;border-radius:7px;font-size:13px;color:#52633e}.animal-grow{background:#738846}
-.care-shop-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:18px;list-style:none;padding:0;margin:20px 0}.care-shop-list>li{border:1px solid #e6d4b3;border-radius:12px;background:#fffaf0;padding:20px;display:flex;flex-direction:column;align-items:flex-start;gap:10px}.care-shop-list h2{font-size:17px;margin:0}.care-shop-list p{font-size:12px;line-height:1.7;margin:0;color:#91724f}.care-shop-list button{margin-top:auto}.care-item-placeholder{display:grid;place-items:center;width:52px;height:52px;border-radius:12px;background:#e8d5ad;color:#785d3d;font-size:19px;font-weight:700}
+.care-shop-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(0,150px));gap:12px;list-style:none;padding:0;margin:20px 0}.care-shop-list>li{border:1px solid #e6d4b3;border-radius:12px;background:#fffaf0;padding:12px;display:flex;flex-direction:column;align-items:center;gap:8px;min-width:0}.care-shop-list h2{font-size:13px;line-height:1.5;margin:0;width:100%;text-align:center;overflow-wrap:anywhere}.care-shop-list p{font-size:12px;line-height:1.7;margin:0;color:#91724f}.care-shop-list button{width:100%;margin-top:auto;padding:7px 10px;font-size:11px;border-radius:6px}.care-item-placeholder{display:grid;place-items:center;width:52px;height:52px;border-radius:12px;background:#e8d5ad;color:#785d3d;font-size:19px;font-weight:700}
 .farm-shell[data-decorating=true] .farm-animal,.farm-shell[data-adjusting=true] .farm-animal{pointer-events:none}
 .farm-animal-error{position:absolute;left:108px;right:16px;top:0;z-index:3;padding:4px 8px;background:#fffbea;color:#7d4537;font-size:11px;border-radius:4px;pointer-events:none}
 .tile-inventory{list-style:none;padding:0;margin:16px 0 0;display:grid;gap:12px}.tile-inventory li{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 16px;border:1px solid #ecd4a6;border-radius:8px}.tile-inventory .secondary{margin-top:0}
@@ -75,3 +90,37 @@
 .animal-shelter{border:1px solid #e5c994;border-radius:12px;background:#fffdf5;overflow:hidden}.shelter-tabs{display:flex;gap:6px;padding:14px 16px;border-bottom:1px solid #ecd8b2;background:#fff5dc;flex-wrap:wrap}.shelter-tabs button{display:flex;align-items:center;gap:8px;padding:10px 14px;border-radius:7px;background:transparent;color:#806344;font-size:12px}.shelter-tabs [aria-selected=true]{background:#ffd467;color:#59351d;font-weight:700}.shelter-tabs button:disabled{opacity:.45;cursor:not-allowed}.shelter-tabs button span{font-size:9px;padding:2px 5px;border:1px solid #bda57d;border-radius:4px}.shelter-panel{padding:26px 24px;min-height:180px}.shelter-panel p{margin:0;color:#775c3c;font-size:12px;line-height:1.8}.shelter-panel .shelter-placeholder{margin-top:24px;color:#a08b6e;font-size:11px}
 .shelter-animal-list{list-style:none;padding:0;margin:20px 0 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:14px}.shelter-animal-card{min-width:0;padding:14px;border:1px solid #e6cfa7;border-radius:10px;background:#fffaf0}.shelter-animal-preview{height:118px;display:flex;align-items:center;justify-content:center;background:#f6eed8;border-radius:7px}.shelter-animal-preview>span{display:block;flex-shrink:0}.shelter-animal-card h3{margin:14px 0 6px;font-size:14px;line-height:1.5;color:#593b24;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.shelter-panel .shelter-animal-description{font-size:11px;color:#8b7252;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere}.shelter-animal-placeholder{display:flex;align-items:center;flex-direction:column;gap:8px;color:#baab8b}.shelter-animal-placeholder span{font-size:10px}.shelter-animal-card .text-button{padding:10px 0 0;font-size:10px}.shelter-load-error{margin-top:20px}.shelter-load-error .secondary{margin-top:10px}
 .shelter-adopt-button{display:block;width:100%;margin-top:16px;padding:9px 12px;border-radius:6px;background:#80451f;color:#fff9e9;font-size:12px}.shelter-adopt-button:hover:not(:disabled){background:#693719}.shelter-adopt-button:disabled{opacity:.5;cursor:default}.owned-animals{padding:24px;border:1px solid #e5c994;border-radius:12px;background:#fffdf5}.owned-animals .shelter-animal-list{margin-top:0}.owned-animals>p,.owned-animals-empty p{font-size:12px;color:#775c3c}.owned-animals-empty{padding:20px 0}.owned-animals-empty .secondary{margin-top:10px}
+
+.inventory-tooltip{padding:12px}
+.inventory-tooltip h3{margin:0 0 4px;line-height:1.4}
+.inventory-tooltip .inventory-item-description{margin-bottom:8px}
+.inventory-tooltip .inventory-item-description:empty{display:none}
+.animal-collection{display:grid;gap:28px}
+.menu-banner{display:block;width:100%;height:auto;border:1px solid #ebca7d;border-radius:16px;margin-bottom:20px}
+.hospital-action{width:100%}
+.shelter-animal-card{position:relative}
+.animal-release{position:absolute;right:6px;top:6px;z-index:1;display:grid;place-items:center;width:28px;height:28px;border-radius:6px;background:#fffaf0e6;color:#88501f}
+.animal-release:hover:not(:disabled){background:#ffe6a0}
+.animal-release:disabled{opacity:.5}
+.release-reason{display:block;width:100%;min-height:120px;resize:vertical;margin-top:8px;padding:10px;border:1px solid #e1bb76;border-radius:8px;background:#fffdf5;color:#51321e;font:inherit;font-size:13px}
+.shelter-panel .intake-reason{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}
+.intake-pagination{display:flex;gap:8px;margin-top:16px}
+.shelter-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.shelter-choice{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;min-height:220px;padding:24px;border:1px solid #dfbd7b;border-radius:14px;background:#fff0c7;color:#593b24;font-size:20px;font-weight:600}
+.shelter-choice:hover:not(:disabled){background:#ffe6a0;border-color:#c78a3b}
+.shelter-choice{position:relative;align-items:flex-start;justify-content:flex-start;text-align:left;overflow:hidden}
+.shelter-choice img{position:absolute;right:4px;bottom:4px;width:200px;height:200px;max-width:50%;object-fit:contain;pointer-events:none}
+.shelter-choice:disabled{background:#f1eadc;color:#9b8a70}
+.shelter-choice span{font-size:11px;font-weight:400}
+.shelter-list-heading{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid #ecd8b2;background:#fff5dc}
+.shelter-list-heading h2{margin:0;font-size:14px;font-weight:600}
+@media(max-width:600px){.shelter-choices{grid-template-columns:1fr}.shelter-choice{min-height:170px;font-size:17px}}
+.shelter-countdown{font-size:11px;font-weight:400;letter-spacing:0;color:#91724f;font-variant-numeric:tabular-nums}
+.shelter-refresh{margin:0 0 12px}
+.collection-group{padding:20px;border:1px solid #e5c994;border-radius:12px;background:#fffdf5}
+.collection-group>h2{margin:0 0 12px;font-size:15px;color:#593b24}
+.collection-group .shelter-animal-list{margin:0;grid-template-columns:repeat(auto-fill,minmax(0,150px))}
+.collection-group .shelter-animal-preview{background:#fff}
+.collection-group .shelter-animal-description{font-size:11px;line-height:1.6;color:#8b7252;overflow-wrap:anywhere}
+.animal-silhouette>span{filter:brightness(0);opacity:.6}
+.animal-silhouette .shelter-animal-placeholder svg{color:#555}

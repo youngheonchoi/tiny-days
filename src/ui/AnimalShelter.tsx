@@ -1,16 +1,40 @@
 import { useEffect, useRef, useState } from 'react';
 import { auth } from '../api/auth';
 import AnimalCard from './AnimalCard';
+import ShelterIntakes from './ShelterIntakes';
+import todayImage from '../assets/shelter-today.png';
+import familyImage from '../assets/shelter-family.png';
 import type { Animal } from './AnimalCard';
+import { nextShelterRefresh } from './ShelterRefreshCountdown';
 
 export default function AnimalShelter({ hasFarm, onRequireFarm, onAdopted }: { hasFarm: boolean; onRequireFarm: () => void; onAdopted: () => void }) {
   const [animals, setAnimals] = useState<Animal[]>([]);
+  const [showToday, setShowToday] = useState(false);
+  const [showIntakes, setShowIntakes] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
   const [adopting, setAdopting] = useState<string | null>(null);
   const adoptingRef = useRef(false);
   const mounted = useRef(false);
+  useEffect(() => {
+    let nextRefresh = nextShelterRefresh();
+    const refresh = () => setRetry(value => value + 1);
+    const timer = window.setInterval(() => {
+      if (Date.now() >= nextRefresh) {
+        nextRefresh = nextShelterRefresh();
+        refresh();
+      }
+    }, 1000);
+    window.addEventListener('focus', refresh);
+    const onVisible = () => { if (!document.hidden) refresh(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, []);
   useEffect(() => {
     let disposed = false;
     mounted.current = true;
@@ -30,15 +54,20 @@ export default function AnimalShelter({ hasFarm, onRequireFarm, onAdopted }: { h
     } catch (error) { if (mounted.current) setError((error as Error).message); }
     finally { adoptingRef.current = false; if (mounted.current) setAdopting(null); }
   }
+  if (showIntakes) return <section className="animal-shelter">
+    <div className="shelter-list-heading"><button className="text-button" onClick={() => setShowIntakes(false)}>← 돌아가기</button><h2>새 가족을 기다리는 동물</h2></div>
+    <ShelterIntakes />
+  </section>;
+  if (!showToday) return <section className="shelter-choices" aria-label="동물 보호소 분류">
+    <button className="shelter-choice" type="button" onClick={() => setShowToday(true)}>오늘 온 동물<img src={todayImage} alt="" /></button>
+    <button className="shelter-choice" type="button" onClick={() => setShowIntakes(true)}>새 가족을 기다리는 동물<img src={familyImage} alt="" /></button>
+  </section>;
   return <section className="animal-shelter">
-    <div className="shelter-tabs" role="tablist" aria-label="동물 보호소 분류">
-      <button id="shelter-today-tab" role="tab" aria-selected="true" aria-controls="shelter-today-panel">오늘 방문한 동물</button>
-      <button role="tab" aria-selected="false" disabled title="다른 사용자가 사정으로 보호를 맡긴 동물들이에요. 추후 이용할 수 있습니다.">
-        입양을 기다리는 동물 <span>준비 중</span>
-      </button>
+    <div className="shelter-list-heading">
+      <button className="text-button" type="button" onClick={() => setShowToday(false)}>← 돌아가기</button>
+      <h2 id="shelter-today-title">오늘 온 동물</h2>
     </div>
-    <div id="shelter-today-panel" role="tabpanel" aria-labelledby="shelter-today-tab" className="shelter-panel">
-      <p>오늘 방문해서 보호 중인 동물을 확인하는 곳이에요.</p>
+    <div aria-labelledby="shelter-today-title" className="shelter-panel">
       {loading && <p className="shelter-placeholder" role="status">동물을 불러오는 중…</p>}
       {error && <div className="shelter-load-error" role="alert"><p>{error}</p><button className="secondary" onClick={() => setRetry(value => value + 1)}>다시 불러오기</button></div>}
       {!loading && !error && animals.length === 0 && <p className="shelter-placeholder">표시할 동물이 없습니다.</p>}

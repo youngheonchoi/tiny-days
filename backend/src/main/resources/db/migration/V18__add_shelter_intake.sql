@@ -1,0 +1,9 @@
+ALTER TABLE gm_farm_animal ADD COLUMN sheltered BOOLEAN NOT NULL DEFAULT FALSE;
+CREATE TABLE gm_shelter_intake (
+    intake_id UUID PRIMARY KEY,
+    farm_animal_id UUID NOT NULL UNIQUE REFERENCES gm_farm_animal(farm_animal_id) ON DELETE CASCADE,
+    reason VARCHAR(500) NOT NULL,
+    published BOOLEAN NOT NULL DEFAULT TRUE,
+    version BIGINT NOT NULL DEFAULT 0,
+    reg_dtm TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

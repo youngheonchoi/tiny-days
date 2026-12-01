@@ -44,18 +44,18 @@ function ItemIcon({ item }: { item: Item }) {
   </svg>;
 }
 
-function ItemDetails({ item }: { item: Item }) {
+function ItemDetails({ item, tooltip = false }: { item: Item; tooltip?: boolean }) {
+  const decorationTooltip = tooltip && item.category === 'DECORATION';
   return <>
-    <span className="inventory-item-type">{categories.find(category => category.code === item.category)?.name}{item.equipped ? ' · 사용 중' : ''}</span>
+    {!decorationTooltip && (item.category === 'DECORATION' || item.category === 'TOY') && <span className="inventory-item-type">{categories.find(category => category.code === item.category)?.name}</span>}
     <h3>{item.name}</h3>
-    <p className="inventory-item-description">{item.description?.trim() || '등록된 설명이 없습니다.'}</p>
+    <p className="inventory-item-description">{item.description?.trim() || '-'}</p>
     <dl className="inventory-item-stats">
-      <div><dt>보유 수량</dt><dd>{format(item.quantity)}개</dd></div>
+      {!decorationTooltip && <div><dt>보유 수량</dt><dd>{format(item.quantity)}개</dd></div>}
       {item.category === 'DECORATION' && <><div><dt>배치 중</dt><dd>{format(item.placed)}개</dd></div><div><dt>배치 가능</dt><dd>{format(item.available)}개</dd></div></>}
       {item.category === 'TOY' && <><div><dt>장착 중</dt><dd>{format(item.placed)}개</dd></div><div><dt>장착 가능</dt><dd>{format(item.available)}개</dd></div></>}
-      {(item.category === 'FOOD' || item.category === 'TOY') && <div><dt>사용 방법</dt><dd>동물 리스트에서 선택</dd></div>}
     </dl>
-    {!item.active && <p className="inventory-unavailable">현재 사용이 중지된 아이템이에요.</p>}
+    {!decorationTooltip && !item.active && <p className="inventory-unavailable">현재 사용이 중지된 아이템이에요.</p>}
   </>;
 }
 
@@ -87,7 +87,7 @@ export default function FarmTileInventory() {
       try {
         const value = await auth<Item[]>('tiles');
         if (alive.current && current === generation.current) { setItems(value); setError(''); }
-      } catch { if (alive.current && current === generation.current) setError('인벤토리를 불러오지 못했어요.'); }
+      } catch { if (alive.current && current === generation.current) setError('가방을 불러오지 못했어요.'); }
       finally { if (alive.current && current === generation.current) setLoading(false); }
     }
     const visible = () => { if (!document.hidden) void refresh(); };
@@ -147,7 +147,7 @@ export default function FarmTileInventory() {
   const canUse = selectedItem?.active && (selectedItem.category === 'FLOOR' ? !selectedItem.equipped : selectedItem.category === 'DECORATION' ? selectedItem.hasImage && BigInt(selectedItem.available) > 0n : false);
   const actionLabel = selectedItem?.category === 'FLOOR' ? selectedItem.equipped ? '사용 중' : '적용' : selectedItem?.category === 'DECORATION' ? BigInt(selectedItem.available) === 0n ? '모두 배치됨' : '배치하기' : '사용 준비 중';
 
-  return <section className="rpg-inventory" aria-label="인벤토리" aria-busy={loading || busy}>
+  return <section className="rpg-inventory" aria-label="가방" aria-busy={loading || busy}>
     <div className="inventory-categories" role="group" aria-label="아이템 종류">{categories.map(item =>
       <button key={item.code} className="secondary" aria-pressed={category === item.code} onClick={() => { setCategory(item.code); setSelected(null); setHover(null); }}>{item.name}</button>
     )}</div>
@@ -163,15 +163,13 @@ export default function FarmTileInventory() {
             onFocus={event => setHover({ id: item.id, element: event.currentTarget })} onBlur={() => setHover(null)}
             onClick={event => { setHover(null); setSelected(selected?.id === item.id ? null : { id: item.id, element: event.currentTarget }); }}>
             <ItemIcon item={item} />
-            {item.equipped && <span className="inventory-equipped-mark">사용 중</span>}
             {item.category !== 'FLOOR' && <span className="inventory-stack">{BigInt(item.quantity) > 9999n ? '9999+' : format(item.quantity)}</span>}
           </button>
         </li>)}
         {Array.from({ length: Math.max(0, 36 - visibleItems.length) }, (_, index) => <li key={`empty-${index}`} aria-hidden="true"><span className="inventory-slot is-empty" /></li>)}
       </ul>
-      {visibleItems.length === 0 && <div className="inventory-bottomline"><span>이 분류에 보유한 아이템이 없습니다.</span></div>}
     </>}
-    {hover && hoveredItem && createPortal(<div id="inventory-tooltip" role="tooltip" className="inventory-tooltip" style={panelPosition(hover, 260)}><ItemDetails item={hoveredItem} /><span className="inventory-tooltip-hint">클릭해서 동작 보기</span></div>, document.body)}
+    {hover && hoveredItem && createPortal(<div id="inventory-tooltip" role="tooltip" className="inventory-tooltip" style={panelPosition(hover, 260)}><ItemDetails item={hoveredItem} tooltip /></div>, document.body)}
     {selected && selectedItem && createPortal(<div ref={popup} role="dialog" aria-label={`${selectedItem.name} 동작`} className="inventory-item-menu" style={panelPosition(selected, 330)}>
       <button className="inventory-menu-close" aria-label="닫기" onClick={() => { selected.element.focus(); setSelected(null); }}>×</button>
       <ItemDetails item={selectedItem} />

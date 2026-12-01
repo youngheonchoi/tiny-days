@@ -15,7 +15,7 @@ class AnimalPreviewTests {
     private final AnimalAssetStorage storage=mock(AnimalAssetStorage.class);
     private final FarmRepository farms=mock(FarmRepository.class);
     private final FarmAnimalRepository owned=mock(FarmAnimalRepository.class);
-    private final AnimalShelterService service=new AnimalShelterService(animals,assets,storage,farms,mock(MemberRepository.class),owned);
+    private final AnimalShelterService service=new AnimalShelterService(animals,assets,storage,farms,mock(MemberRepository.class),owned,mock(AnimalCollectionService.class),mock(org.springframework.jdbc.core.JdbcTemplate.class),mock(DailyShelterVisitorService.class));
 
     @Test void ownedSpriteUsesCommonSheetEvenWhenLegacyStageDiffersAndExposesAllJsonClips() throws Exception {
         UUID member=UUID.randomUUID(),animal=UUID.randomUUID();

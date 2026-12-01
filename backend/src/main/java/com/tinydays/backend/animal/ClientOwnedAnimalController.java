@@ -27,7 +27,11 @@ public class ClientOwnedAnimalController {
         return care.list((UUID)authentication.getPrincipal());
     }
     public record Action(UUID itemId) {}
+    public record AnimalName(String name) {}
     public record Purchase(UUID itemId,UUID requestId) {}
+    @PostMapping("/{id}/name") public AnimalCareService.Result nameAnimal(Authentication authentication,@PathVariable UUID id,@RequestBody AnimalName body) {
+        return care.nameAnimal((UUID)authentication.getPrincipal(),id,body.name());
+    }
     @PostMapping("/{id}/{action:feed|pet|heal|toy|grow}") public AnimalCareService.Result act(Authentication authentication,@PathVariable UUID id,@PathVariable String action,@RequestBody Action body) {
         return care.act((UUID)authentication.getPrincipal(),id,action,body.itemId());
     }
