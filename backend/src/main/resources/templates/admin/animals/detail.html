@@ -6,19 +6,38 @@
 <main>
     <div class="toolbar"><h1><span th:text="${animal.name}">동물</span> · 에셋 관리</h1><a th:href="@{/admin/animals}">목록</a></div>
     <p class="notice" role="status" th:if="${message}" th:text="${message}"></p>
+    <p th:if="${parent != null}">기본 동물: <a th:href="@{/admin/animals/{id}(id=${parent.id})}" th:text="${parent.name}"></a> · 돌봄 보상은 기본 동물을 따릅니다.</p>
     <form class="edit-form" method="post" th:action="@{/admin/animals/{id}(id=${animal.id})}">
         <div th:replace="~{admin/animals/fields :: fields(true)}"></div>
         <div class="actions"><button type="submit">정보 저장</button></div>
     </form>
 
+    <section id="children" th:if="${animal.parentAnimalId == null}">
+        <h2>성장 동물</h2><p th:text="${growthReady ? '성장 준비 완료: 유효한 후보의 확률 합계가 100%입니다.' : '성장 대기: 활성 후보의 에셋을 등록하고 확률 합계를 100%로 맞춰주세요.'}"></p>
+        <article th:each="child : ${children}">
+            <h3><a th:href="@{/admin/animals/{id}(id=${child.id})}" th:text="${child.name}"></a> <span th:text="${child.evolutionWeight / 100.0 + '% · ' + (child.active ? '사용' : '중지')}"></span></h3>
+            <p>이름을 누르면 확률·정보를 수정할 수 있습니다. PNG와 JSON은 여기서 바로 등록할 수 있습니다.</p>
+            <form class="asset-form" method="post" enctype="multipart/form-data" th:action="@{/admin/animals/{id}/spritesheet(id=${child.id})}">
+                <label>PNG 스프라이트 시트<input name="file" type="file" accept="image/png,.png" required></label>
+                <label>동작 정보 JSON<input name="json" type="file" accept="application/json,.json" required></label><button>하위 동물 PNG + JSON 저장</button>
+            </form>
+        </article>
+        <h3>성장 동물 등록</h3><p class="error" th:if="${childError}" th:text="${childError}"></p>
+        <form class="edit-form" method="post" th:action="@{/admin/animals/{id}/children(id=${animal.id})}">
+            <label>코드<input name="code" th:value="${childForm['code']}" pattern="[a-z][a-z0-9_\-]{1,49}" maxlength="50" required></label>
+            <label>이름<input name="name" th:value="${childForm['name']}" maxlength="80" required></label>
+            <label>설명<textarea name="description" maxlength="1000" th:text="${childForm['description']}"></textarea></label>
+            <label>성장 확률 (%)<input name="probability" type="number" min="0" max="100" step="0.01" th:value="${childForm['probability']}" required></label>
+            <input type="hidden" name="active" value="true"><button>성장 동물 등록</button>
+        </form>
+    </section>
     <section id="sheet-upload">
         <h2>PNG + JSON 통합 시트 등록 / 교체</h2>
-        <p>성장 단계별 PNG와 JSON을 함께 등록합니다. 정자세 8방향, 좌우 먹기, 좌우 걷기를 JSON에서 읽어 저장합니다.</p>
+        <p>동물마다 PNG와 JSON 한 쌍을 등록합니다. 다시 업로드하면 기존 통합 시트를 교체합니다. 정자세 8방향, 좌우 먹기, 좌우 걷기는 JSON에서 읽습니다.</p>
         <p><a th:href="@{/admin/templates/animal-spritesheet.json}" download="animal-spritesheet.json">JSON 양식 다운로드</a></p>
         <p class="muted">양식 예시: 한 칸 48×48px, 전체 384×240px. 0번 줄 정자세 8방향, 1·2번 줄 좌우 먹기, 3·4번 줄 좌우 걷기. JSON의 image는 업로드하는 PNG 파일명과 같아야 합니다. 줄·칸 번호는 0부터 시작합니다.</p>
         <p class="error" role="alert" th:if="${sheetError}" th:text="${sheetError}"></p>
         <form class="asset-form" method="post" enctype="multipart/form-data" th:action="@{/admin/animals/{id}/spritesheet(id=${animal.id})}">
-            <label for="sheetStage">성장 단계</label><select id="sheetStage" name="stage"><option th:each="stage : ${#numbers.sequence(1,3)}" th:value="${stage}" th:selected="${(sheetStage ?: '1') == #strings.toString(stage)}" th:text="${stage} + '단계'"></option></select>
             <label for="sheetFile">PNG 스프라이트 시트</label><input id="sheetFile" name="file" type="file" accept="image/png,.png" required>
             <label for="sheetJson">동작 정보 JSON</label><input id="sheetJson" name="json" type="file" accept="application/json,.json" required>
             <small>PNG 최대 8MB·4096×4096px, JSON 최대 64KB. 프레임 크기·위치·FPS는 JSON에서 자동으로 읽습니다.</small>
@@ -27,36 +46,21 @@
     </section>
 
     <section id="assets">
-        <h2>성장 단계·행동별 에셋</h2>
-        <p>1단계 아기 → 2단계 어린 동물 → 3단계 성체. 옆모습 한 방향만 등록하면 게임에서 좌우 반전하여 사용할 수 있습니다.</p>
-        <p class="muted">통합 시트는 성장 단계별 1개씩 등록할 수 있습니다. 기존 행동별 PNG 에셋도 아래에서 관리할 수 있습니다.</p>
+        <h2>등록된 에셋</h2>
+        <p>농장과 동물 리스트에서 공통 에셋 하나를 사용합니다.</p>
+        <p class="muted" th:if="${#lists.size(assets) > 1}">이전에 등록한 추가 파일은 보관됩니다. 사용 중인 에셋을 삭제하면 다음 보관 에셋이 사용됩니다.</p>
+        <p class="error" role="alert" th:if="${assetError}" th:text="${assetError}"></p>
         <div class="table-wrap"><table>
-            <thead><tr><th scope="col">미리보기</th><th scope="col">단계</th><th scope="col">행동</th><th scope="col">이미지 / 프레임</th><th scope="col">재생</th><th scope="col">관리</th></tr></thead>
-            <tbody><tr th:each="asset : ${assets}">
+            <thead><tr><th scope="col">미리보기</th><th scope="col">상태</th><th scope="col">형식</th><th scope="col">이미지 / 프레임</th><th scope="col">재생</th><th scope="col">관리</th></tr></thead>
+            <tbody><tr th:each="asset, assetStat : ${assets}">
                 <td><canvas class="sprite-preview" th:attr="data-image=@{/admin/animals/assets/{id}/image(id=${asset.id})},data-frame-width=${asset.frameWidth},data-frame-height=${asset.frameHeight},data-frame-count=${asset.frameCount},data-fps=${asset.fps},data-animation-json=${asset.animationJson != null ? '/admin/animals/assets/' + asset.id + '/json' : null}" role="img" th:aria-label="${asset.action.label + ' 애니메이션 미리보기'}"></canvas><small class="preview-status" aria-live="polite"></small></td>
-                <td th:text="${asset.growthStage} + '단계'"></td><td th:text="${asset.action.label}"></td>
+                <td th:text="${assetStat.first ? '사용 중' : '이전 등록 (보관)'}"></td><td th:text="${asset.action.label}"></td>
                 <td><span th:text="${asset.imageWidth} + ' × ' + ${asset.imageHeight} + 'px'"></span><small th:text="${asset.frameWidth} + ' × ' + ${asset.frameHeight} + 'px / ' + (asset.animationJson != null ? '동작별 JSON 설정' : asset.frameCount + '프레임')"></small></td>
                 <td th:text="${asset.animationJson != null ? 'JSON 설정' : asset.fps + ' FPS'}"></td>
                 <td><div class="inline-actions"><a th:href="@{/admin/animals/assets/{id}/image(id=${asset.id})}" target="_blank" rel="noopener">원본 보기</a><a th:if="${asset.animationJson != null}" th:href="@{/admin/animals/assets/{id}/json(id=${asset.id})}">JSON 다운로드</a><form method="post" th:action="@{/admin/animals/{id}/assets/{assetId}/delete(id=${animal.id},assetId=${asset.id})}" data-confirm="이 에셋을 삭제할까요?"><button type="submit" class="danger">삭제</button></form></div></td>
-            </tr><tr th:if="${#lists.isEmpty(assets)}"><td colspan="6" class="empty">등록된 에셋이 없습니다. 아래에서 PNG 파일을 추가해주세요.</td></tr></tbody>
+            </tr><tr th:if="${#lists.isEmpty(assets)}"><td colspan="6" class="empty">등록된 에셋이 없습니다. 위에서 PNG와 JSON을 함께 등록해주세요.</td></tr></tbody>
         </table></div>
 
-        <h2>에셋 등록 / 교체</h2>
-        <p class="error" role="alert" th:if="${assetError}" th:text="${assetError}"></p>
-        <form class="asset-form" method="post" enctype="multipart/form-data" th:action="@{/admin/animals/{id}/assets(id=${animal.id})}">
-            <div class="form-grid">
-                <div><label for="stage">성장 단계</label><select id="stage" name="stage"><option th:each="stage : ${#numbers.sequence(1,3)}" th:value="${stage}" th:selected="${assetForm['stage'] == #strings.toString(stage)}" th:text="${stage} + '단계'"></option></select></div>
-                <div><label for="action">행동</label><select id="action" name="action"><option th:each="action : ${actions}" th:value="${action.name()}" th:selected="${assetForm['action'] == action.name()}" th:text="${action.label}"></option></select></div>
-                <div><label for="frameWidth">프레임 너비(px)</label><input id="frameWidth" name="frameWidth" type="number" min="1" max="2048" th:value="${assetForm['frameWidth']}" required></div>
-                <div><label for="frameHeight">프레임 높이(px)</label><input id="frameHeight" name="frameHeight" type="number" min="1" max="2048" th:value="${assetForm['frameHeight']}" required></div>
-                <div><label for="frameCount">프레임 수</label><input id="frameCount" name="frameCount" type="number" min="1" max="256" th:value="${assetForm['frameCount']}" required></div>
-                <div><label for="fps">FPS</label><input id="fps" name="fps" type="number" min="1" max="30" th:value="${assetForm['fps']}" required></div>
-            </div>
-            <label for="file">PNG 스프라이트 시트</label><input id="file" name="file" type="file" accept="image/png,.png" required>
-            <small>최대 8MB, 가로·세로 최대 4096px. 단일 이미지라면 프레임 수를 1로 입력해주세요. 시트는 왼쪽 위부터 가로 방향으로, 다음 줄 순서로 읽습니다.</small>
-            <p class="muted">같은 단계·행동으로 등록하면 기존 에셋을 교체합니다. 수정에 실패하면 기존 에셋은 유지됩니다.</p>
-            <div class="actions"><button type="submit">에셋 저장</button></div>
-        </form>
     </section>
     <section class="danger-zone"><h2>동물 삭제</h2><p>동물 정보와 연결된 모든 에셋을 삭제합니다.</p><form method="post" th:action="@{/admin/animals/{id}/delete(id=${animal.id})}" data-confirm="동물과 연결된 모든 에셋을 삭제할까요? 이 작업은 되돌릴 수 없습니다."><button type="submit" class="danger">동물 삭제</button></form></section>
 </main>

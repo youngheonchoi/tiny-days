@@ -8,5 +8,7 @@
     <label for="name">이름</label><input id="name" name="name" th:value="${form['name']}" maxlength="80" required placeholder="쿼카">
     <label for="description">설명</label><textarea id="description" name="description" rows="4" maxlength="1000" th:text="${form['description']}"></textarea>
     <label class="check"><input type="checkbox" name="active" value="true" th:checked="${form['active'] == 'true'}"> 사용</label>
+    <div th:if="${!editing or animal.parentAnimalId == null}"><label for="carePoints">공통 돌봄 보상 포인트</label><input id="carePoints" name="carePoints" type="number" min="0" max="1000000" th:value="${form['carePoints'] ?: '0'}" required><small>유효한 밥 주기·쓰다듬기 한 번에 같은 포인트를 지급합니다. 성장한 동물도 이 설정을 따릅니다.</small></div>
+    <div th:if="${editing and animal.parentAnimalId != null}"><label for="probability">성장 확률 (%)</label><input id="probability" name="probability" type="number" min="0" max="100" step="0.01" th:value="${form['probability']}" required><small>보상은 기본 동물 설정을 상속합니다.</small></div>
 </div></body>
 </html>

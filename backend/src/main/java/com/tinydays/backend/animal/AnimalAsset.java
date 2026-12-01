@@ -3,6 +3,7 @@ package com.tinydays.backend.animal;
 import jakarta.persistence.*;
 import java.time.Instant;
 import java.util.UUID;
+import java.util.Comparator;
 
 @Entity
 @Table(name = "gm_animal_asset", uniqueConstraints = {
@@ -10,6 +11,10 @@ import java.util.UUID;
     @UniqueConstraint(name = "uq_gm_animal_asset_object_key", columnNames = "object_key")
 }, indexes = @Index(name = "idx_gm_animal_asset_animal_id", columnList = "animal_id"))
 public class AnimalAsset {
+    // Old stage columns remain readable for existing installations; gameplay uses one common asset.
+    public static final Comparator<AnimalAsset> DISPLAY_ORDER=Comparator
+        .comparingInt((AnimalAsset a)->switch(a.getAction()) { case SHEET->0; case IDLE->1; case WALK->2; default->3; })
+        .thenComparingInt(AnimalAsset::getGrowthStage).thenComparing(AnimalAsset::getId);
     @Id @Column(name = "animal_asset_id", nullable = false) private UUID id;
     @Column(name = "animal_id", nullable = false) private UUID animalId;
     @Column(name = "growth_stage", nullable = false) private int growthStage;

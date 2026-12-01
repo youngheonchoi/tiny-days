@@ -31,9 +31,12 @@
 | `ad_admin` | 관리자 계정 |
 | `gm_farm` | 회원이 보유한 농장 |
 | `gm_animal` | 동물 종류 기본 정보 |
-| `gm_animal_asset` | 동물 성장 단계·행동별 에셋 |
-| `gm_world_asset` | 구조물 오브젝트·맵 바닥 타일 에셋 |
+| `gm_animal_asset` | 동물 공통 PNG+JSON 에셋 (기존 단계 컬럼은 호환용 보존) |
+| `gm_item` | 구조물·바닥·먹이·장난감 공통 카탈로그 (V8에서 gm_world_asset 이름 변경) |
 | `gm_farm_animal` | 농장에서 키우는 개별 동물 |
+| `gm_item_purchase` | 아이템 구매와 요청 중복 방지 이력 |
+| `gm_animal_evolution` | 기본 동물→하위 동물 성장 결과 이력 |
+| `gm_food_drop` | 농장 바닥에 놓은 먹이 예약·섭취·자동 회수 이력 |
 | `gm_crop` | 작물 종류 기본 정보 |
 | `gm_fish` | 물고기 종류 기본 정보 |
 
@@ -82,7 +85,7 @@
 ```sql
 COMMENT ON TABLE gm_animal IS '동물 종류 기본 정보';
 COMMENT ON COLUMN gm_animal.animal_id IS '동물 종류 ID';
-COMMENT ON COLUMN gm_animal_asset.growth_stage IS '성장 단계 (1: 아기, 2: 어린 동물, 3: 성체)';
+COMMENT ON COLUMN gm_animal_asset.growth_stage IS '이전 단계별 에셋 호환용 컬럼. 현재 성장 판정에는 사용하지 않음';
 COMMENT ON COLUMN gm_animal_asset.frame_width IS '프레임 너비 (px)';
 ```
 

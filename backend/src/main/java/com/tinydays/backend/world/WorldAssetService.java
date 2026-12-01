@@ -28,6 +28,8 @@ public class WorldAssetService {
         return switch (section) {
             case "structures" -> "STRUCTURE";
             case "maps" -> "MAP_TILE";
+            case "foods" -> "FOOD";
+            case "toys" -> "TOY";
             default -> throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         };
     }
@@ -44,10 +46,12 @@ public class WorldAssetService {
         if (repository.existsByTypeAndCode(type, code)) throw new IllegalArgumentException("이미 사용 중인 코드입니다.");
         var asset=new WorldAsset(type, code, FormValues.text(form, "name", "이름", 1, 80),
             FormValues.text(form, "description", "설명", 0, 1000), "true".equals(form.get("active")));
+        configurePrice(asset,form);
         selectDefault(asset, "maps".equals(section) && "true".equals(form.get("defaultTile")));
         repository.saveAndFlush(asset);
-        String detailTable = type.equals("STRUCTURE") ? "gm_decoration_object" : "gm_floor_object";
+        String detailTable = switch(type) { case "STRUCTURE" -> "gm_decoration_object"; case "MAP_TILE" -> "gm_floor_object"; case "FOOD" -> "gm_food_item"; default -> "gm_toy_item"; };
         jdbc.update("INSERT INTO " + detailTable + " (item_id) VALUES (?)", asset.getId());
+        configureToy(asset,form);
         return asset.getId();
     }
     private void selectDefault(WorldAsset asset, boolean selected) {
@@ -68,17 +72,37 @@ public class WorldAssetService {
     public void update(String section, UUID id, Map<String, String> form) {
         var asset = get(section, id); checkVersion(asset, form);
         asset.update(FormValues.text(form, "name", "이름", 1, 80), FormValues.text(form, "description", "설명", 0, 1000), "true".equals(form.get("active")));
+        configurePrice(asset,form); configureToy(asset,form);
         selectDefault(asset, "maps".equals(section) && "true".equals(form.get("defaultTile")));
         repository.flush();
+    }
+    private void configurePrice(WorldAsset asset,Map<String,String> form) {
+        if(!Set.of("FOOD","TOY").contains(asset.getType())) return;
+        var copy=new HashMap<>(form); copy.putIfAbsent("price",Long.toString(asset.getPrice()));
+        asset.setPrice(FormValues.number(copy,"price","가격",0,1000000));
+    }
+    private void configureToy(WorldAsset asset,Map<String,String> form) {
+        if(!asset.getType().equals("TOY")) return;
+        var copy=new HashMap<>(form); copy.putIfAbsent("grade","일반"); copy.putIfAbsent("intimacyGain","1");
+        String grade=FormValues.text(copy,"grade","등급",1,30);
+        int gain=FormValues.number(copy,"intimacyGain","친밀도 증가량",1,100);
+        jdbc.update("update gm_toy_item set grade=?,intimacy_gain=? where item_id=?",grade,gain,asset.getId());
+    }
+    public Map<String,String> toyDefinition(WorldAsset asset) {
+        if(!asset.getType().equals("TOY")) return Map.of("grade","일반","intimacyGain","1");
+        var row=jdbc.queryForMap("select grade,intimacy_gain from gm_toy_item where item_id=?",asset.getId());
+        return Map.of("grade",row.get("grade").toString(),"intimacyGain",row.get("intimacy_gain").toString());
     }
     @Transactional
     public void upload(String section, UUID id, Map<String, String> form, MultipartFile file) {
         var asset = get(section, id); checkVersion(asset, form);
-        int fw = FormValues.number(form, "frameWidth", "프레임 너비", 1, 2048);
-        int fh = FormValues.number(form, "frameHeight", "프레임 높이", 1, 2048);
-        int count = FormValues.number(form, "frameCount", "프레임 수", 1, 256);
-        int fps = FormValues.number(form, "fps", "FPS", 1, 30);
-        var image = validator.validate(file, fw, fh, count);
+        boolean still=asset.getType().equals("FOOD");
+        int fw=still?1:FormValues.number(form, "frameWidth", "프레임 너비", 1, 2048);
+        int fh=still?1:FormValues.number(form, "frameHeight", "프레임 높이", 1, 2048);
+        int count=still?1:FormValues.number(form, "frameCount", "프레임 수", 1, 256);
+        int fps=still?1:FormValues.number(form, "fps", "FPS", 1, 30);
+        var image=still?validator.validateStill(file):validator.validate(file, fw, fh, count);
+        if(still) { fw=(int)image.get("width"); fh=(int)image.get("height"); }
         String oldKey = asset.getObjectKey();
         String key = "world/" + asset.getType().toLowerCase(Locale.ROOT) + "/" + id + "/" + UUID.randomUUID() + ".png";
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {

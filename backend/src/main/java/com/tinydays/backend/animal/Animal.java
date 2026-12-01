@@ -12,6 +12,9 @@ public class Animal {
     @Column(nullable = false, length = 80) private String name;
     @Column(nullable = false, length = 1000) private String description;
     @Column(nullable = false) private boolean active;
+    @Column(name="parent_animal_id") private UUID parentAnimalId;
+    @Column(name="evolution_weight",nullable=false) private int evolutionWeight;
+    @Column(name="care_points",nullable=false) private long carePoints;
     @Version private long version;
     @Column(name = "reg_dtm", nullable = false) private Instant createdAt;
     @Column(name = "mod_dtm", nullable = false) private Instant updatedAt;
@@ -29,4 +32,9 @@ public class Animal {
     public String getDescription() { return description; }
     public boolean isActive() { return active; }
     public long getVersion() { return version; }
+    public UUID getParentAnimalId() { return parentAnimalId; }
+    public int getEvolutionWeight() { return evolutionWeight; }
+    public long getCarePoints() { return carePoints; }
+    public void configureCare(long points) { carePoints=points; }
+    public void configureEvolution(UUID parent,int weight) { parentAnimalId=parent; evolutionWeight=weight; }
 }

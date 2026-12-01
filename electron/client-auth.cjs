@@ -80,6 +80,29 @@ async function createClientAuth({directory, safeStorage, openExternal, onProfile
       if(operation==='move-decoration') return api('farm/decorations/'+payload.id+'/move',{position:Number(payload.position),version:Number(payload.version)},true);
       return api('farm/decorations/'+payload.id+'/remove',{version:Number(payload.version)},true);
     }
+    if(['food-drops','drop-food','eat-food-drop'].includes(operation)) {
+      const uuid = value => typeof value === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(value);
+      if(operation==='food-drops') return api('farm/animals/food-drops',undefined,true);
+      if(!uuid(payload.id)) throw new Error('Invalid food drop ID');
+      if(operation==='eat-food-drop') {
+        if(!uuid(payload.animalId)) throw new Error('Invalid animal ID');
+        return api('farm/animals/food-drops/'+payload.id+'/eat',{animalId:payload.animalId},true);
+      }
+      const ratio = value => typeof value==='string' && value.trim()!=='' && Number.isFinite(Number(value)) && Number(value)>=0 && Number(value)<=1;
+      if(!uuid(payload.itemId)||!ratio(payload.position)||!ratio(payload.startY)) throw new Error('Invalid food drop');
+      return api('farm/animals/food-drops',{id:payload.id,itemId:payload.itemId,position:Number(payload.position),startY:Number(payload.startY)},true);
+    }
+    if(['animal-care','care-item-image','care-shop','buy-care-item'].includes(operation)) {
+      const uuid = value => typeof value === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(value);
+      if(operation==='care-shop') return api('farm/animals/shop',undefined,true);
+      if(operation==='care-item-image') { if(!uuid(payload.id)) throw new Error('Invalid item ID'); return api('farm/animals/shop/'+payload.id+'/image',undefined,true); }
+      if(operation==='buy-care-item') {
+        if(!uuid(payload.itemId)||!uuid(payload.requestId)) throw new Error('Invalid purchase');
+        return api('farm/animals/shop/buy',{itemId:payload.itemId,requestId:payload.requestId},true);
+      }
+      if(!uuid(payload.id)||!['feed','pet','heal','toy','grow'].includes(payload.action)|| (payload.itemId && !uuid(payload.itemId))) throw new Error('Invalid care action');
+      return api('farm/animals/'+payload.id+'/'+payload.action,{itemId:payload.itemId||null},true);
+    }
     if(operation==='shelter-animals') return api('shelter/animals',undefined,true);
     if(operation==='owned-animals') return api('farm/animals',undefined,true);
     if(['shelter-animal-image','owned-animal-image','adopt-animal'].includes(operation)) {

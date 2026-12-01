@@ -9,7 +9,7 @@
     <form class="search" method="get" th:action="@{/admin/animals}">
         <label for="keyword">동물 검색</label><input id="keyword" name="keyword" th:value="${keyword}" maxlength="80" placeholder="코드 또는 이름"><button>검색</button><a th:href="@{/admin/animals}">초기화</a>
     </form>
-    <p class="muted">총 <span th:text="${animals.totalElements}">0</span>종 · 성장 단계와 행동별 PNG 스프라이트를 관리합니다.</p>
+    <p class="muted">총 <span th:text="${animals.totalElements}">0</span>종 · 동물마다 PNG 스프라이트 시트와 동작 정보 JSON을 등록합니다.</p>
     <div class="table-wrap"><table>
         <thead><tr><th scope="col">코드</th><th scope="col">이름</th><th scope="col">상태</th><th scope="col">관리</th></tr></thead>
         <tbody><tr th:each="animal : ${animals}"><td th:text="${animal.code}"></td><td th:text="${animal.name}"></td><td th:text="${animal.active ? '사용' : '미사용'}"></td><td><a th:href="@{/admin/animals/{id}(id=${animal.id})}">상세 / 에셋 관리</a></td></tr>

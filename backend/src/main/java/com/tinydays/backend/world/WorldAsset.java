@@ -23,6 +23,7 @@ public class WorldAsset {
     @Column(name = "frame_height") private Integer frameHeight;
     @Column(name = "frame_count") private Integer frameCount;
     private Integer fps;
+    @Column(nullable=false) private long price;
     @Column(name = "byte_size") private Long byteSize;
     @Version private long version;
     @Column(name = "reg_dtm", nullable = false) private Instant createdAt;
@@ -55,5 +56,7 @@ public class WorldAsset {
     public Integer getFrameCount() { return frameCount; }
     public Integer getFps() { return fps; }
     public Long getByteSize() { return byteSize; }
+    public long getPrice() { return price; }
+    public void setPrice(long value) { price=value; }
     public long getVersion() { return version; }
 }

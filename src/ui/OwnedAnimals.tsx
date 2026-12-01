@@ -1,27 +1,17 @@
-import { useEffect, useState } from 'react';
-import { auth } from '../api/auth';
+import { useAnimalCare } from '../api/care';
 import AnimalCard from './AnimalCard';
-import type { Animal } from './AnimalCard';
+import AnimalActions, { AnimalStats } from './AnimalActions';
 
-type OwnedAnimal = Animal & { ownedAnimalId: string; growthStage: number };
-
-export default function OwnedAnimals({ onShelter }: { onShelter: () => void }) {
-  const [animals, setAnimals] = useState<OwnedAnimal[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [retry, setRetry] = useState(0);
-  useEffect(() => {
-    let disposed = false;
-    setLoading(true); setError('');
-    auth<OwnedAnimal[]>('owned-animals').then(value => { if (!disposed) setAnimals(value); })
-      .catch(error => { if (!disposed) setError((error as Error).message); })
-      .finally(() => { if (!disposed) setLoading(false); });
-    return () => { disposed = true; };
-  }, [retry]);
+export default function OwnedAnimals({ onShelter, hospital = false }: { onShelter: () => void; hospital?: boolean }) {
+  const care = useAnimalCare();
   return <section className="owned-animals">
-    {loading && <p role="status">동물을 불러오는 중…</p>}
-    {error && <div role="alert"><p>{error}</p><button className="secondary" onClick={() => setRetry(value => value + 1)}>다시 불러오기</button></div>}
-    {!loading && !error && animals.length === 0 && <div className="owned-animals-empty"><p>아직 보유한 동물이 없어요.</p><button className="secondary" onClick={onShelter}>동물 보호소 가기</button></div>}
-    {!loading && !error && animals.length > 0 && <ul className="shelter-animal-list">{animals.map(animal => <AnimalCard key={animal.ownedAnimalId} animal={animal} imageId={animal.ownedAnimalId} owned />)}</ul>}
+    {hospital && <p>아픈 동물을 치료해요. 한 마리당 100포인트로 건강을 100% 회복합니다.</p>}
+    {care.loading && <p role="status">동물을 불러오는 중…</p>}
+    {care.error && <div role="alert"><p>{care.error}</p><button className="secondary" onClick={() => void care.refresh()}>다시 불러오기</button></div>}
+    {care.message && <p className="care-message" role="status">{care.message}</p>}
+    {!care.loading && !care.error && care.animals.length === 0 && <div className="owned-animals-empty"><p>아직 보유한 동물이 없어요.</p><button className="secondary" onClick={onShelter}>동물 보호소 가기</button></div>}
+    <ul className="shelter-animal-list">{care.animals.map(animal => <AnimalCard key={animal.ownedAnimalId + ':' + animal.id} animal={animal} imageId={animal.ownedAnimalId} owned>
+      <AnimalStats animal={animal} /><AnimalActions animal={animal} items={care.items} busy={care.busy || care.loading} act={care.act} hospital={hospital} />
+    </AnimalCard>)}</ul>
   </section>;
 }

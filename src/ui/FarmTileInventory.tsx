@@ -52,6 +52,8 @@ function ItemDetails({ item }: { item: Item }) {
     <dl className="inventory-item-stats">
       <div><dt>보유 수량</dt><dd>{format(item.quantity)}개</dd></div>
       {item.category === 'DECORATION' && <><div><dt>배치 중</dt><dd>{format(item.placed)}개</dd></div><div><dt>배치 가능</dt><dd>{format(item.available)}개</dd></div></>}
+      {item.category === 'TOY' && <><div><dt>장착 중</dt><dd>{format(item.placed)}개</dd></div><div><dt>장착 가능</dt><dd>{format(item.available)}개</dd></div></>}
+      {(item.category === 'FOOD' || item.category === 'TOY') && <div><dt>사용 방법</dt><dd>동물 리스트에서 선택</dd></div>}
     </dl>
     {!item.active && <p className="inventory-unavailable">현재 사용이 중지된 아이템이에요.</p>}
   </>;
@@ -91,8 +93,10 @@ export default function FarmTileInventory() {
     const visible = () => { if (!document.hidden) void refresh(); };
     void refresh();
     const unsubscribe = window.desktop?.onInventoryChanged(visible);
+    const timer = window.setInterval(visible, 30000);
+    window.addEventListener('care-changed', visible);
     document.addEventListener('visibilitychange', visible);
-    return () => { alive.current = false; ++generation.current; unsubscribe?.(); document.removeEventListener('visibilitychange', visible); };
+    return () => { alive.current = false; ++generation.current; unsubscribe?.(); clearInterval(timer); window.removeEventListener('care-changed', visible); document.removeEventListener('visibilitychange', visible); };
   }, []);
 
   useEffect(() => {

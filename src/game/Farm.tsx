@@ -5,6 +5,7 @@ import { FarmScene } from './FarmScene';
 import { auth } from '../api/auth';
 import FarmFloor from './FarmFloor';
 import FarmDecorations from './FarmDecorations';
+import FarmAnimals from './FarmAnimals';
 import type { FloorTile } from './FarmFloor';
 
 type AdjustMode = 'move' | 'left' | 'right';
@@ -127,6 +128,7 @@ export default function Farm() {
     <div className="game-host" ref={host} />
     {floor?.imageDataUrl && <FarmFloor tile={floor} />}
     <FarmDecorations floorHeight={floor?.imageDataUrl ? floor.frameHeight || 0 : 0} />
+    <FarmAnimals floorHeight={floor?.imageDataUrl ? floor.frameHeight || 0 : 0} />
     {handle('left', '왼쪽 끝으로 농장 너비 조절', 'farm-resize farm-resize-left')}
     {handle('right', '오른쪽 끝으로 농장 너비 조절', 'farm-resize farm-resize-right')}
     {handle('move', '농장 좌우 이동', 'farm-move')}

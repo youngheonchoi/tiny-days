@@ -25,7 +25,7 @@ The default JDBC URL uses the direct Neon endpoint and `DB_PASSWORD`. Optionally
 - Structure and tile definitions share `gm_world_asset`, separated by `STRUCTURE` / `MAP_TILE`. Codes are unique within each type. URLs cannot read, modify or delete an asset from the other type. Metadata may be registered before a PNG; the list shows missing uploads explicitly.
 - `/admin/members`: search by email/nickname, paginate, filter by normal/suspended status, view details, change nickname and suspend/reactivate. IDs, email, join time and last login are read-only. Admin accounts stay separate in `ad_admin`; this UI cannot grant administrator access. Member deletion/manual registration is not provided.
 - Edit forms check a version value so a stale page cannot overwrite newer changes. World asset uploads use the same version check and preserve existing PNGs when validation/storage/DB writes fail.
-- Three growth stages × five actions (`IDLE`, `WALK`, `EAT`, `SLEEP`, `REACT`). A stage/action pair has one asset; re-upload replaces it.
+- Each animal uses one common PNG + JSON sprite sheet. Re-upload replaces the existing sheet; growth stages and separate action uploads are no longer part of the admin form. The JSON defines standing directions, walking and eating. Previously registered extra files remain available as archived assets, and the admin list and client use the same common sheet. Legacy database stage columns remain solely for compatibility with existing migrations and data; client APIs do not expose growth stages.
 - PNG only, up to 8MB and 4096×4096px. Frame width/height up to 2048px; up to 256 frames; 1–30 FPS. Frames are read left-to-right and then top-to-bottom. For a still image, use frame count 1 and its actual dimensions.
 - Images are re-encoded after validation; originals are stored in the configured private S3-compatible bucket under generated keys. Admin image previews are served through authenticated backend routes. No public storage ACL or secret is sent to the browser.
 - S3 uses path-style addressing and Singapore by default. Bucket creation is not performed by the application.
@@ -44,7 +44,7 @@ New uploads are removed if the database transaction rolls back; replaced/deleted
 
 Tests use an isolated H2 database and mocked object storage, without touching Neon or uploading production files. Run `.\gradlew.bat test`. Public production login rate limiting/MFA should be configured at your gateway as appropriate before exposing the admin console.
 
-Schema names follow `docs/tiny_days_wiki/db-naming.md`: entity-specific IDs, `reg_dtm`/`mod_dtm` timestamps, explicitly named PK/FK/UNIQUE/CHECK/indexes, and Korean `COMMENT ON` descriptions for every table and column. No cascading foreign-key action or JPA removal cascade is used.
+Schema names follow `docs/tiny_days_wiki/db-naming.md`: entity-specific IDs, `reg_dtm`/`mod_dtm` timestamps, explicitly named PK/FK/UNIQUE/CHECK/indexes, and Korean `COMMENT ON` descriptions for every table and column. Ownership and its history are removed with the containing farm; catalog references are preserved by foreign keys.
 
 
 ## Google login and client API
@@ -57,3 +57,7 @@ Schema names follow `docs/tiny_days_wiki/db-naming.md`: entity-specific IDs, `re
 - Google subject is authoritative. A different Google subject is never linked to an existing member solely by email; conflicts are rejected. Existing members created outside Google registration require a deliberate migration/linking flow.
 - Tests use locally constructed OIDC principals and mock handoffs, not real Google credentials. The live Google consent/callback flow still requires the Cloud Console client and backend process environment.
 - Handoffs currently use a bounded in-memory registry (maximum 1000 active attempts) for a single backend instance. For multiple instances, use shared storage/sticky routing and add deployment-level request rate limiting.
+
+## Animal care and evolution
+
+See [the project wiki](../docs/tiny_days_wiki/README.md) for the current care, hourly state changes, hospital, food/toy shop, shared care rewards and weighted evolution rules. V12 adds the schema without resetting existing ownership or assets. Restart the backend and desktop app after updating. Configure care rewards, items and evolution candidates in the admin before using them.

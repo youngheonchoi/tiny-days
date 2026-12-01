@@ -12,6 +12,8 @@
 <aside th:fragment="sidebar(active)" class="sidebar">
     <a class="brand" th:href="@{/admin}">Tiny Days 관리자</a>
     <nav aria-label="관리자 메뉴">
+        <a th:href="@{/admin/foods}" th:classappend="${active == 'foods'} ? 'active'">먹이 관리</a>
+        <a th:href="@{/admin/toys}" th:classappend="${active == 'toys'} ? 'active'">장난감 관리</a>
         <a th:href="@{/admin}" th:classappend="${active == 'dashboard'} ? 'active'" th:attr="aria-current=${active == 'dashboard' ? 'page' : null}">대시보드</a>
         <a th:href="@{/admin/animals}" th:classappend="${active == 'animals'} ? 'active'" th:attr="aria-current=${active == 'animals' ? 'page' : null}">동물 에셋 관리</a>
         <a th:href="@{/admin/structures}" th:classappend="${active == 'structures'} ? 'active'" th:attr="aria-current=${active == 'structures' ? 'page' : null}">구조물 관리</a>

@@ -16,10 +16,12 @@ public class FarmTileService {
     private final WorldAssetRepository assets;
     private final MemberRepository members;
     private final DecorationPlacementRepository placements;
+    private final com.tinydays.backend.animal.FarmAnimalRepository animals;
 
-    public FarmTileService(FarmRepository farms, FarmInventoryRepository inventory, WorldAssetRepository assets, MemberRepository members, DecorationPlacementRepository placements) {
+    public FarmTileService(FarmRepository farms, FarmInventoryRepository inventory, WorldAssetRepository assets, MemberRepository members, DecorationPlacementRepository placements,com.tinydays.backend.animal.FarmAnimalRepository animals) {
         this.farms=farms; this.inventory=inventory; this.assets=assets; this.members=members;
         this.placements=placements;
+        this.animals=animals;
     }
 
     private boolean usable(WorldAsset asset) {
@@ -47,6 +49,7 @@ public class FarmTileService {
         owned.forEach(item -> quantities.put(item.getWorldAssetId(),item.getQuantity()));
         var counts=new HashMap<UUID,Long>();
         placements.findAllByFarmId(farm.get().getId()).forEach(p->counts.merge(p.getItemId(),1L,Long::sum));
+        animals.findByFarmId(farm.get().getId()).stream().filter(a->a.getToyItemId()!=null).forEach(a->counts.merge(a.getToyItemId(),1L,Long::sum));
         return assets.findAllById(quantities.keySet()).stream().map(a->new Tile(a.getId(),a.getCode(),a.getName(),category(a.getType()),a.getId().equals(farm.get().getEquippedMapAssetId()),Long.toString(quantities.get(a.getId())),Long.toString(counts.getOrDefault(a.getId(),0L)),Long.toString(Math.max(0,quantities.get(a.getId())-counts.getOrDefault(a.getId(),0L))),a.getDescription(),a.isActive(),a.getObjectKey()!=null,Long.toString(a.getVersion())))
             .sorted(Comparator.comparing(Tile::code)).toList();
     }

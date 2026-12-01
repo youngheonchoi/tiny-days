@@ -1,8 +1,11 @@
 /// <reference types="vite/client" />
 interface Window {
   desktop?: {
+    getDashboardOpacity(): Promise<number | null>;
+    setDashboardOpacity(value: number): void;
     authRequest(operation: string, payload?: Record<string, string>): Promise<{ ok: boolean; data?: unknown; status?: number; message?: string }>;
     getFarmName(): Promise<string>;
+    onAnimalsChanged(callback: () => void): () => void;
     quitApp(): Promise<void>;
     beginFarmAdjust(mode: 'move' | 'left' | 'right'): Promise<boolean>;
     endFarmAdjust(): Promise<boolean>;

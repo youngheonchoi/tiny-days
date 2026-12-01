@@ -9,6 +9,7 @@ const { boundsForArea, adjustBounds, preferenceFromBounds, createLayoutStore } =
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'tiny-days', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 let dashboard;
+let dashboardOpacity = 100;
 let farm;
 let displayId;
 let tray;
@@ -84,6 +85,7 @@ function openDashboard() {
   if (dashboard && !dashboard.isDestroyed()) { dashboard.show(); dashboard.focus(); return; }
   dashboard = new BrowserWindow({ width: 1120, height: 760, resizable: false, maximizable: false, fullscreenable: false, backgroundColor: '#f5f3eb', title: 'Tiny Days', icon: path.join(__dirname, 'assets/app.ico'), autoHideMenuBar: true, webPreferences });
   loadView(dashboard, 'dashboard');
+  dashboard.setOpacity(0.1 + dashboardOpacity * 0.009);
   dashboard.on('close', (event) => {
     if (!isQuitting && tray && !tray.isDestroyed()) { event.preventDefault(); dashboard.hide(); }
   });
@@ -97,6 +99,7 @@ async function openFarm() {
     farm.showInactive();
     farm.webContents.send('farm:floor-changed');
     farm.webContents.send('farm:decorations-changed');
+    farm.webContents.send('farm:animals-changed');
     return;
   }
   displayId = screen.getDisplayMatching(dashboard?.getBounds() || screen.getPrimaryDisplay().bounds).id;
@@ -128,11 +131,25 @@ else {
     const sessionCheck = setInterval(() => { if (farm?.isVisible()) clientAuth.state().catch(() => {}); }, 60000);
     app.once('before-quit', () => clearInterval(sessionCheck));
     Menu.setApplicationMenu(null);
+    ipcMain.handle('dashboard:opacity', event => trusted(event, dashboard) ? dashboardOpacity : null);
+    ipcMain.on('dashboard:set-opacity', (event, value) => {
+      if (!trusted(event, dashboard) || !Number.isInteger(value) || value < 0 || value > 100) return;
+      dashboardOpacity = value;
+      // Keep the whole native window visible and usable even at the slider's minimum.
+      dashboard.setOpacity(0.1 + value * 0.009);
+    });
     tray = createSystemTray({ openDashboard, openFarm, hideFarm, quit: () => app.quit() });
     ipcMain.handle('auth:request', async (event, operation, payload) => {
-      if (!trusted(event, dashboard) && !(['floor','tiles','decorations','decoration-image','place-decoration','move-decoration','remove-decoration'].includes(operation) && trusted(event, farm))) return { ok: false, message: '허용되지 않은 요청입니다.' };
+      if (!trusted(event, dashboard) && !(['floor','tiles','decorations','decoration-image','place-decoration','move-decoration','remove-decoration','owned-animals','owned-animal-image','animal-care','care-item-image','care-shop','buy-care-item','food-drops','drop-food','eat-food-drop'].includes(operation) && trusted(event, farm))) return { ok: false, message: '허용되지 않은 요청입니다.' };
       try {
         const data = await clientAuth.handle(operation, payload || {});
+        if (['animal-care','buy-care-item','drop-food','eat-food-drop'].includes(operation) || (operation === 'food-drops' && data.returned > 0)) {
+          for (const target of [farm,dashboard]) if(target && !target.isDestroyed()) {
+            target.webContents.send('farm:animals-changed');
+            target.webContents.send('inventory:changed');
+          }
+        }
+        if (operation === 'adopt-animal' && farm && !farm.isDestroyed()) farm.webContents.send('farm:animals-changed');
         if (operation === 'equip-tile' && farm && !farm.isDestroyed()) farm.webContents.send('farm:floor-changed');
         if (['place-decoration','move-decoration','remove-decoration'].includes(operation)) {
           if (farm && !farm.isDestroyed()) farm.webContents.send('farm:decorations-changed');

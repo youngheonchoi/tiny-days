@@ -23,7 +23,9 @@ export default function App() {
     refresh();
     const timer = window.setInterval(refresh, 60000);
     window.addEventListener('focus', refresh);
-    return () => { disposed = true; clearInterval(timer); window.removeEventListener('focus', refresh); };
+    window.addEventListener('care-changed', refresh);
+    const unsubscribe = window.desktop?.onInventoryChanged(refresh);
+    return () => { disposed = true; clearInterval(timer); window.removeEventListener('focus', refresh); window.removeEventListener('care-changed', refresh); unsubscribe?.(); };
   }, []);
   useEffect(() => {
     if (!pending) return;

@@ -1,7 +1,14 @@
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('desktop', {
+  getDashboardOpacity: () => ipcRenderer.invoke('dashboard:opacity'),
+  setDashboardOpacity: (value) => ipcRenderer.send('dashboard:set-opacity', value),
   authRequest: (operation, payload) => ipcRenderer.invoke('auth:request', operation, payload),
   getFarmName: () => ipcRenderer.invoke('farm:name'),
+  onAnimalsChanged: (callback) => {
+    const listener = () => callback();
+    ipcRenderer.on('farm:animals-changed', listener);
+    return () => ipcRenderer.removeListener('farm:animals-changed', listener);
+  },
   quitApp: () => ipcRenderer.invoke('app:quit'),
   beginFarmAdjust: (mode) => ipcRenderer.invoke('farm:adjust-begin', mode),
   endFarmAdjust: () => ipcRenderer.invoke('farm:adjust-end'),

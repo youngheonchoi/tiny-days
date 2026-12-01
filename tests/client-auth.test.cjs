@@ -52,6 +52,46 @@ test('native client rejects remote HTTP and invalid API URL paths',async()=>{
  await assert.rejects(createClientAuth({...args,baseURL:'https://example.com/arbitrary'}));
 });
 
+test('farm food routes validate reservation IDs, animal IDs and normalized drop positions',async()=>{
+ const directory=fs.mkdtempSync(path.join(os.tmpdir(),'tiny-days-food-auth-'));
+ const calls=[];
+ try {
+  const auth=await createClientAuth({directory,safeStorage,openExternal:async()=>{},request:async(url,options)=>{
+   calls.push({route:new URL(url).pathname,body:options.body?JSON.parse(options.body):undefined});return result({drops:[],returned:0,care:null});
+  }});
+  await auth.handle('food-drops');
+  await auth.handle('drop-food',{id:attemptId,itemId:attemptId,position:'0.25',startY:'0.4'});
+  await auth.handle('eat-food-drop',{id:attemptId,animalId:attemptId});
+  assert.equal(calls[0].route,'/api/client/farm/animals/food-drops');
+  assert.deepEqual(calls[1].body,{id:attemptId,itemId:attemptId,position:0.25,startY:0.4});
+  assert.equal(calls[2].route,'/api/client/farm/animals/food-drops/'+attemptId+'/eat');
+  for(const payload of [{id:'../me',itemId:attemptId,position:'0.5',startY:'0.5'},{id:attemptId,itemId:attemptId,position:'',startY:'0.5'},{id:attemptId,itemId:attemptId,position:'0.5',startY:'2'},{id:attemptId,itemId:attemptId,position:'NaN',startY:'0.5'}]) await assert.rejects(auth.handle('drop-food',payload));
+  await assert.rejects(auth.handle('eat-food-drop',{id:attemptId,animalId:'../me'}));
+  assert.equal(calls.length,3);
+ } finally { fs.rmSync(directory,{recursive:true,force:true}); }
+});
+
+test('care bridge accepts only known animal actions and UUID purchase requests',async()=>{
+ const directory=fs.mkdtempSync(path.join(os.tmpdir(),'tiny-days-care-auth-'));
+ const calls=[];
+ try {
+  const auth=await createClientAuth({directory,safeStorage,openExternal:async()=>{},request:async(url,options)=>{
+   calls.push({route:new URL(url).pathname,method:options.method,body:options.body?JSON.parse(options.body):undefined});return result([]);
+  }});
+  await auth.handle('care-shop');
+  await auth.handle('buy-care-item',{itemId:attemptId,requestId:attemptId});
+  await auth.handle('animal-care',{id:attemptId,action:'feed',itemId:attemptId});
+  await auth.handle('animal-care',{id:attemptId,action:'toy',itemId:''});
+  assert.equal(calls[0].route,'/api/client/farm/animals/shop');
+  assert.deepEqual(calls[1].body,{itemId:attemptId,requestId:attemptId});
+  assert.equal(calls[2].route,'/api/client/farm/animals/'+attemptId+'/feed');
+  assert.deepEqual(calls[3].body,{itemId:null});
+  for(const payload of [{id:'../me',action:'feed'},{id:attemptId,action:'delete'},{id:attemptId,action:'pet',itemId:'../x'}]) await assert.rejects(auth.handle('animal-care',payload));
+  await assert.rejects(auth.handle('buy-care-item',{itemId:attemptId,requestId:'bad'}));
+  assert.equal(calls.length,4);
+ } finally { fs.rmSync(directory,{recursive:true,force:true}); }
+});
+
 test('decoration routes validate identifiers, positions and versions before sending mutations',async()=>{
  const directory=fs.mkdtempSync(path.join(os.tmpdir(),'tiny-days-decoration-auth-'));
  const item='22222222-2222-4222-8222-222222222222';

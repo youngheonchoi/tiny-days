@@ -14,7 +14,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import java.util.*;
 
 @Controller
-@RequestMapping("/admin/{section:structures|maps}")
+@RequestMapping("/admin/{section:structures|maps|foods|toys}")
 public class WorldAssetAdminController {
     private final WorldAssetRepository repository;
     private final WorldAssetService service;
@@ -23,8 +23,8 @@ public class WorldAssetAdminController {
         WorldAssetService.typeFor(section);
         model.addAttribute("section", section);
         model.addAttribute("base", "/admin/" + section);
-        model.addAttribute("title", section.equals("structures") ? "구조물 관리" : "맵 관리");
-        model.addAttribute("itemLabel", section.equals("structures") ? "구조물" : "바닥 타일");
+        String label=switch(section) { case "structures" -> "구조물"; case "maps" -> "바닥 타일"; case "foods" -> "먹이"; default -> "장난감"; };
+        model.addAttribute("title",label+" 관리"); model.addAttribute("itemLabel",label);
     }
     @GetMapping
     String list(@PathVariable String section, @RequestParam(defaultValue = "") String keyword, @RequestParam(defaultValue = "0") int page, Model model) {
@@ -37,7 +37,7 @@ public class WorldAssetAdminController {
     }
     @GetMapping("/new") String newItem(@PathVariable String section, Model model) {
         common(section, model); model.addAttribute("editing", false);
-        model.addAttribute("form", Map.of("code", "", "name", "", "description", "", "active", "true"));
+        model.addAttribute("form", Map.of("code", "", "name", "", "description", "", "active", "true","price","0","grade","일반","intimacyGain","1"));
         return "admin/world/edit";
     }
     @PostMapping String create(@PathVariable String section, @RequestParam Map<String, String> form, Model model, RedirectAttributes redirect) {
@@ -51,8 +51,9 @@ public class WorldAssetAdminController {
     }
     @GetMapping("/{id}") String detail(@PathVariable String section, @PathVariable UUID id, Model model) {
         var item = service.get(section, id);
-        model.addAttribute("form", Map.of("code", item.getCode(), "name", item.getName(), "description", item.getDescription(),
-            "active", Boolean.toString(item.isActive()), "defaultTile", Boolean.toString(item.isDefaultTile()), "version", Long.toString(item.getVersion())));
+        var form=new HashMap<>(Map.of("code", item.getCode(), "name", item.getName(), "description", item.getDescription(),
+            "active", Boolean.toString(item.isActive()), "defaultTile", Boolean.toString(item.isDefaultTile()), "version", Long.toString(item.getVersion()),"price",Long.toString(item.getPrice())));
+        form.putAll(service.toyDefinition(item)); model.addAttribute("form",form);
         return detailModel(section, id, model);
     }
     private String detailModel(String section, UUID id, Model model) {
@@ -88,7 +89,7 @@ public class WorldAssetAdminController {
     @PostMapping("/{id}/delete") String delete(@PathVariable String section, @PathVariable UUID id, RedirectAttributes redirect) {
         try { service.delete(section, id); }
         catch (IllegalArgumentException | DataIntegrityViolationException exception) {
-            redirect.addFlashAttribute("error", "사용자가 보유한 타일은 삭제할 수 없습니다.");
+            redirect.addFlashAttribute("error", "사용 중인 아이템은 삭제할 수 없습니다. 사용 설정을 해제해주세요.");
             return "redirect:/admin/" + section + "/" + id;
         }
         redirect.addFlashAttribute("message", "삭제했습니다."); return "redirect:/admin/" + section;

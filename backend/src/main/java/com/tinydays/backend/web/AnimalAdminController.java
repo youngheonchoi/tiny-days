@@ -32,14 +32,14 @@ public class AnimalAdminController {
         return "admin/animals/list";
     }
     @GetMapping("/new") String newAnimal(Model model) {
-        model.addAttribute("form", Map.of("code", "", "name", "", "description", "", "active", "true"));
+        model.addAttribute("form", Map.of("code", "", "name", "", "description", "", "active", "true", "carePoints","0"));
         return "admin/animals/new";
     }
     @PostMapping
     String create(@RequestParam Map<String, String> form, Model model, RedirectAttributes redirect) {
         try {
             UUID id = service.create(form);
-            redirect.addFlashAttribute("message", "동물을 등록했습니다. 성장 단계·행동별 에셋을 추가해주세요.");
+            redirect.addFlashAttribute("message", "동물을 등록했습니다. PNG와 JSON을 함께 등록해주세요.");
             return "redirect:/admin/animals/" + id;
         } catch (IllegalArgumentException exception) { model.addAttribute("error", exception.getMessage()); }
         catch (DataIntegrityViolationException exception) { model.addAttribute("error", "이미 사용 중인 동물 코드입니다."); }
@@ -49,8 +49,14 @@ public class AnimalAdminController {
     @GetMapping("/{id}") String detail(@PathVariable UUID id, Model model) {
         var animal = service.get(id);
         model.addAttribute("form", Map.of("code", animal.getCode(), "name", animal.getName(),
-            "description", animal.getDescription(), "active", Boolean.toString(animal.isActive()), "version", Long.toString(animal.getVersion())));
+            "description", animal.getDescription(), "active", Boolean.toString(animal.isActive()), "version", Long.toString(animal.getVersion()),
+            "carePoints",Long.toString(animal.getCarePoints()),"probability",java.math.BigDecimal.valueOf(animal.getEvolutionWeight(),2).toPlainString()));
         return detailModel(id, model);
+    }
+    @PostMapping("/{id}/children") String child(@PathVariable UUID id,@RequestParam Map<String,String> form,RedirectAttributes redirect) {
+        try { service.createChild(id,form); redirect.addFlashAttribute("message","성장 동물을 등록했습니다. 아래에서 해당 동물의 PNG와 JSON을 등록해주세요."); }
+        catch(IllegalArgumentException | DataIntegrityViolationException ex) { redirect.addFlashAttribute("childError",ex instanceof IllegalArgumentException?ex.getMessage():"이미 사용 중인 동물 코드입니다."); redirect.addFlashAttribute("childForm",form); }
+        return "redirect:/admin/animals/"+id+"#children";
     }
     @PostMapping("/{id}")
     String update(@PathVariable UUID id, @RequestParam Map<String, String> form, Model model, RedirectAttributes redirect) {
@@ -66,7 +72,7 @@ public class AnimalAdminController {
     @PostMapping("/{id}/assets")
     String upload(@PathVariable UUID id, @RequestParam Map<String, String> form,
             @RequestParam(name = "file", required = false) MultipartFile file, RedirectAttributes redirect) {
-        try { service.upload(id, form, file); redirect.addFlashAttribute("message", "에셋을 저장했습니다. 같은 단계·행동에 있던 파일은 교체됩니다."); }
+        try { service.upload(id, form, file); redirect.addFlashAttribute("message", "에셋을 저장했습니다."); }
         catch (IllegalArgumentException | StorageException exception) { redirect.addFlashAttribute("assetError", exception.getMessage()); }
         catch (DataIntegrityViolationException | ObjectOptimisticLockingFailureException exception) {
             redirect.addFlashAttribute("assetError", "다른 창에서 에셋이 변경되었습니다. 새로고침한 뒤 다시 등록해주세요.");
@@ -86,13 +92,12 @@ public class AnimalAdminController {
             @RequestParam(name="json",required=false) MultipartFile json, RedirectAttributes redirect) {
         try {
             service.uploadSheet(id,form,file,json);
-            redirect.addFlashAttribute("message","PNG와 JSON을 통합 시트로 저장했습니다. 같은 성장 단계의 통합 시트는 교체됩니다.");
+            redirect.addFlashAttribute("message","PNG와 JSON을 저장했습니다. 기존 통합 시트가 있으면 교체됩니다.");
             return "redirect:/admin/animals/"+id+"#assets";
         } catch(IllegalArgumentException | StorageException exception) { redirect.addFlashAttribute("sheetError",exception.getMessage()); }
         catch(DataIntegrityViolationException | ObjectOptimisticLockingFailureException exception) {
             redirect.addFlashAttribute("sheetError","다른 창에서 에셋이 변경되었습니다. 새로고침한 뒤 다시 등록해주세요.");
         }
-        redirect.addFlashAttribute("sheetStage",form.getOrDefault("stage","1"));
         return "redirect:/admin/animals/"+id+"#sheet-upload";
     }
 
@@ -120,8 +125,11 @@ public class AnimalAdminController {
     private String detailModel(UUID id, Model model) {
         model.addAttribute("animal", service.get(id));
         model.addAttribute("assets", service.listAssets(id));
-        model.addAttribute("actions", Arrays.stream(AnimalAction.values()).filter(action->action!=AnimalAction.SHEET).toList());
-        if (!model.containsAttribute("assetForm")) model.addAttribute("assetForm", Map.of("stage", "1", "action", "IDLE", "frameWidth", "64", "frameHeight", "64", "frameCount", "1", "fps", "6"));
+        var animal=service.get(id);
+        model.addAttribute("children",service.children(id));
+        model.addAttribute("growthReady",service.growthReady(id));
+        if(animal.getParentAnimalId()!=null) model.addAttribute("parent",service.get(animal.getParentAnimalId()));
+        if(!model.containsAttribute("childForm")) model.addAttribute("childForm",Map.of("code","","name","","description","","probability","0"));
         return "admin/animals/detail";
     }
 }

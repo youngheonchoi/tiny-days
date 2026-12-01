@@ -23,4 +23,6 @@ public class FarmInventoryItem {
     }
     public long getQuantity() { return quantity; }
     public UUID getWorldAssetId() { return worldAssetId; }
+    public void addOne() { quantity=Math.addExact(quantity,1); }
+    public void consumeOne() { if(quantity<=1) throw new IllegalStateException("Delete the last item instead"); quantity--; }
 }

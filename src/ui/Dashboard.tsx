@@ -13,6 +13,8 @@ import rainBanner from '../assets/rain.png';
 import snowBanner from '../assets/snow.png';
 import FarmGradeIcon from './FarmGradeIcon';
 import { apiRequest } from '../api/client';
+import WindowOpacity from './WindowOpacity';
+import CareShop from './CareShop';
 
 type Weather = { mode: 'none' | 'rain' | 'snow'; observedAt: string | null; nextRefreshAt: string };
 
@@ -24,7 +26,7 @@ function bannerForTime() {
   return nightBanner;
 }
 
-const menus = ['대시보드', '동물 리스트', '동물 보호소', '인벤토리'] as const;
+const menus = ['대시보드', '동물 리스트', '동물 보호소', '동물병원', '상점', '인벤토리'] as const;
 export default function Dashboard({ profile, onLogout, onLogin, onRequireLogin, onRequireFarm, loginDisabled, loginFeedback }: { profile: Profile | null; onLogout: () => void; onLogin: () => void; onRequireLogin: () => void; onRequireFarm: () => void; loginDisabled: boolean; loginFeedback: ReactNode }) {
   const [selectedMenu, setMenu] = useState<string>('대시보드');
   const [dashboardBanner, setDashboardBanner] = useState(bannerForTime);
@@ -123,8 +125,9 @@ export default function Dashboard({ profile, onLogout, onLogin, onRequireLogin, 
       {menu === '대시보드' ? <>
         <section className="hero"><div className="farm-art" aria-hidden="true"><img src={banner} alt="" /></div></section>
         {weather?.observedAt && <p className="weather-source">서울 날씨 · 자료 출처 기상청 단기예보 조회서비스</p>}
-        <div className="cards"><article><span className="card-label">01 / COMPANIONS</span><h3>작은 만남의 시작</h3><p>동물을 돌보고 세 단계의 성장을 함께해요.</p><button className="text-button" onClick={() => selectMenu('동물 리스트')}>동물 리스트 보기 →</button></article><article><span className="card-label">02 / DAILY VISITORS</span><h3>오늘은 누가 올까요?</h3><p>지역과 날씨에 따라 달라지는 방문 동물.<br />방문 시간은 09:00–23:59 예정이에요.</p></article></div>
-      </> : menu === '인벤토리' ? <FarmTileInventory /> : menu === '동물 보호소' ? <AnimalShelter hasFarm={!!profile?.farmName} onRequireFarm={onRequireFarm} onAdopted={() => selectMenu('동물 리스트')} /> : menu === '동물 리스트' ? <OwnedAnimals onShelter={() => selectMenu('동물 보호소')} /> : <section className="empty-panel"><span className="pill">COMING SOON</span><h2>{menu === '내 정보' ? '나의 계정' : `${menu} 화면을 준비하고 있어요.`}</h2><p>이 기능을 준비하고 있어요.<br />게임 기능은 순차적으로 준비하고 있어요.</p><button className="secondary" onClick={() => setMenu('대시보드')}>대시보드으로 돌아가기</button></section>}
+        <div className="cards"><article><span className="card-label">01 / COMPANIONS</span><h3>작은 만남의 시작</h3><p>동물을 돌보며 작은 일상을 함께해요.</p><button className="text-button" onClick={() => selectMenu('동물 리스트')}>동물 리스트 보기 →</button></article><article><span className="card-label">02 / DAILY VISITORS</span><h3>오늘은 누가 올까요?</h3><p>지역과 날씨에 따라 달라지는 방문 동물.<br />방문 시간은 09:00–23:59 예정이에요.</p></article></div>
+      </> : menu === '동물병원' ? <OwnedAnimals hospital onShelter={() => selectMenu('동물 보호소')} /> : menu === '상점' ? <CareShop /> : menu === '인벤토리' ? <FarmTileInventory /> : menu === '동물 보호소' ? <AnimalShelter hasFarm={!!profile?.farmName} onRequireFarm={onRequireFarm} onAdopted={() => selectMenu('동물 리스트')} /> : menu === '동물 리스트' ? <OwnedAnimals onShelter={() => selectMenu('동물 보호소')} /> : <section className="empty-panel"><span className="pill">COMING SOON</span><h2>{menu === '내 정보' ? '나의 계정' : `${menu} 화면을 준비하고 있어요.`}</h2><p>이 기능을 준비하고 있어요.<br />게임 기능은 순차적으로 준비하고 있어요.</p><button className="secondary" onClick={() => setMenu('대시보드')}>대시보드으로 돌아가기</button></section>}
     </main>
+    <WindowOpacity />
   </div>;
 }
