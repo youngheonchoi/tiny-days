@@ -1372,6 +1372,22 @@ class AdminIntegrationTests {
         assertThat(jdbc.queryForList("select animal_id from gm_animal_collection where farm_id=?",UUID.class,f.farm()))
             .containsExactlyInAnyOrder(f.animal(),child);
     }
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings={"17","100"})
+    void growthAcceptsSixEqualCandidatesAboveOneHundred(String probability) {
+        var f=careFixture();
+        var children=new java.util.ArrayList<UUID>();
+        for(int i=0;i<6;i++) {
+            UUID child=service.createChild(f.animal(),Map.of("code","equal_child_"+i,"name","성장 동물","active","true","probability",probability));
+            var asset=new AnimalAsset(child,1,AnimalAction.IDLE);
+            asset.replace("child_"+i+".png",16,16,16,16,1,1,100); assets.saveAndFlush(asset);
+            children.add(child);
+        }
+        jdbc.update("update gm_farm_animal set intimacy=100 where farm_animal_id=?",f.owned());
+        assertThat(service.growthReady(f.animal())).isTrue();
+        assertThat(care.list(f.member()).getFirst().canGrow()).isTrue();
+        assertThat(care.act(f.member(),f.owned(),"grow",null).animals().getFirst().id()).isIn(children);
+    }
     @Test void careAdministrationRendersSettingsAndValidatesChildProbabilities() throws Exception {
         var f=careFixture();
         for(String section:List.of("foods","toys")) {

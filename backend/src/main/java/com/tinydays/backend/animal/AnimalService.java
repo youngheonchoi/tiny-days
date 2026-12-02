@@ -32,7 +32,7 @@ public class AnimalService {
     public List<Animal> children(UUID id) { return animals.findByParentAnimalIdOrderByCodeAsc(id); }
     public boolean growthReady(UUID id) {
         var eligible=children(id).stream().filter(a->a.isActive()&&a.getEvolutionWeight()>0).toList();
-        return !eligible.isEmpty()&&eligible.stream().allMatch(a->!listAssets(a.getId()).isEmpty())&&eligible.stream().mapToLong(Animal::getEvolutionWeight).sum()==10000;
+        return !eligible.isEmpty()&&eligible.stream().allMatch(a->!listAssets(a.getId()).isEmpty())&&eligible.stream().mapToLong(Animal::getEvolutionWeight).sum()>=10000;
     }
     private int weight(Map<String,String> form,int fallback) {
         if(!form.containsKey("probability")) return fallback;

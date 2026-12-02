@@ -63,7 +63,7 @@ public class AnimalCareService {
         return children.stream().anyMatch(a->assets.findByAnimalIdOrderByGrowthStageAscActionAsc(a.getId()).isEmpty())?List.of():children;
     }
     private boolean validCandidates(List<Animal> children) {
-        return !children.isEmpty() && children.stream().mapToLong(Animal::getEvolutionWeight).sum()==10000;
+        return !children.isEmpty() && children.stream().mapToLong(Animal::getEvolutionWeight).sum()>=10000;
     }
     private Animal root(Animal animal) { return animal.getParentAnimalId()==null?animal:animals.findById(animal.getParentAnimalId()).orElseThrow(); }
     private int toyGain(UUID id) {
@@ -136,7 +136,7 @@ public class AnimalCareService {
             case "grow" -> {
                 var children=candidates(animal);
                 if(e.getFullness()!=100||e.getHealth()!=100||e.getIntimacy()!=100||!validCandidates(children)) throw conflict("지금은 성장할 수 없어요. 상태와 성장 후보를 확인해주세요.");
-                Animal selected=pickCandidate(children,random.nextInt(10000));
+                Animal selected=pickCandidate(children,random.nextLong(children.stream().mapToLong(Animal::getEvolutionWeight).sum()));
                 jdbc.update("insert into gm_animal_evolution(evolution_id,farm_animal_id,from_animal_id,to_animal_id) values(?,?,?,?)",UUID.randomUUID(),id,animal.getId(),selected.getId());
                 collection.register(farm.getId(),animal.getId());
                 collection.register(farm.getId(),selected.getId());
@@ -156,8 +156,9 @@ public class AnimalCareService {
         return new Result(states(memberId,farm,now),Long.toString(farm.getPoints()),"바닥의 먹이를 먹었어요. 포만감이 100%가 되었어요.");
     }
     private void reward(Farm farm,Animal animal) { long points=root(animal).getCarePoints(); if(points>0) farm.earnPoints(points); }
-    static Animal pickCandidate(List<Animal> children,int roll) {
-        if(roll<0||roll>=10000||children.stream().mapToLong(Animal::getEvolutionWeight).sum()!=10000) throw new IllegalArgumentException("Invalid evolution probabilities");
+    static Animal pickCandidate(List<Animal> children,long roll) {
+        long total=children.stream().mapToLong(Animal::getEvolutionWeight).sum();
+        if(total<10000||roll<0||roll>=total||children.stream().anyMatch(a->a.getEvolutionWeight()<0)) throw new IllegalArgumentException("Invalid evolution probabilities");
         for(var child:children) { roll-=child.getEvolutionWeight(); if(roll<0) return child; }
         throw new IllegalArgumentException("No evolution candidate");
     }

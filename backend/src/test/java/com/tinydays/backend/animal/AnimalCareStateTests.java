@@ -39,4 +39,28 @@ class AnimalCareStateTests {
         assertThat(counts.get(pink.getId())).isEqualTo(3333); assertThat(counts.get(black.getId())).isEqualTo(1667); assertThat(counts.get(gray.getId())).isEqualTo(5000);
         assertThatThrownBy(()->AnimalCareService.pickCandidate(java.util.List.of(pink),0)).isInstanceOf(IllegalArgumentException.class);
     }
+    @Test void evolutionNormalizesTotalsOverOneHundredAndKeepsRelativeWeights() {
+        for(int weight:new int[]{1700,10000}) {
+            var candidates=new java.util.ArrayList<Animal>();
+            for(int i=0;i<6;i++) {
+                var child=new Animal("child_"+i,"동물","",true);
+                child.configureEvolution(UUID.randomUUID(),weight); candidates.add(child);
+            }
+            var counts=new java.util.HashMap<UUID,Integer>();
+            for(int roll=0;roll<6*weight;roll++) counts.merge(AnimalCareService.pickCandidate(candidates,roll).getId(),1,Integer::sum);
+            for(var child:candidates) assertThat(counts.get(child.getId())).isEqualTo(weight);
+            assertThatThrownBy(()->AnimalCareService.pickCandidate(candidates,6L*weight)).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(()->AnimalCareService.pickCandidate(candidates,-1)).isInstanceOf(IllegalArgumentException.class);
+        }
+        var first=new Animal("first","첫째","",true); first.configureEvolution(UUID.randomUUID(),10000);
+        var second=new Animal("second","둘째","",true); second.configureEvolution(UUID.randomUUID(),5000);
+        var zero=new Animal("zero","제외","",true); zero.configureEvolution(UUID.randomUUID(),0);
+        var candidates=java.util.List.of(zero,first,second);
+        var counts=new java.util.HashMap<UUID,Integer>();
+        for(int roll=0;roll<15000;roll++) counts.merge(AnimalCareService.pickCandidate(candidates,roll).getId(),1,Integer::sum);
+        assertThat(counts.get(first.getId())).isEqualTo(10000);
+        assertThat(counts.get(second.getId())).isEqualTo(5000);
+        assertThat(counts).doesNotContainKey(zero.getId());
+        assertThatThrownBy(()->AnimalCareService.pickCandidate(java.util.List.of(),0)).isInstanceOf(IllegalArgumentException.class);
+    }
 }

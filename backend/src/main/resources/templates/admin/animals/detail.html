@@ -13,9 +13,10 @@
     </form>
 
     <section id="children" th:if="${animal.parentAnimalId == null}">
-        <h2>성장 동물</h2><p th:text="${growthReady ? '성장 준비 완료: 유효한 후보의 확률 합계가 100%입니다.' : '성장 대기: 활성 후보의 에셋을 등록하고 확률 합계를 100%로 맞춰주세요.'}"></p>
+        <h2>성장 동물</h2><p th:text="${growthReady ? '성장 준비 완료: 등록한 확률의 비율대로 추첨합니다.' : '성장 대기: 활성 후보의 에셋을 등록하고 확률 합계를 100% 이상으로 설정해주세요.'}"></p>
+        <p>확률 합계가 100%를 넘으면 입력값의 비율대로 추첨합니다. 6종에 각각 17을 입력하면 모두 같은 확률로 나옵니다.</p>
         <article th:each="child : ${children}">
-            <h3><a th:href="@{/admin/animals/{id}(id=${child.id})}" th:text="${child.name}"></a> <span th:text="${child.evolutionWeight / 100.0 + '% · ' + (child.active ? '사용' : '중지')}"></span></h3>
+            <h3><a th:href="@{/admin/animals/{id}(id=${child.id})}" th:text="${child.name}"></a> <span th:text="${'입력값 ' + child.evolutionWeight / 100.0 + '% · ' + (child.active ? '사용' : '중지')}"></span></h3>
             <p>이름을 누르면 확률·정보를 수정할 수 있습니다. PNG와 JSON은 여기서 바로 등록할 수 있습니다.</p>
             <form class="asset-form" method="post" enctype="multipart/form-data" th:action="@{/admin/animals/{id}/spritesheet(id=${child.id})}">
                 <label>PNG 스프라이트 시트<input name="file" type="file" accept="image/png,.png" required></label>
