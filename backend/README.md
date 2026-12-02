@@ -60,4 +60,12 @@ Schema names follow `docs/tiny_days_wiki/db-naming.md`: entity-specific IDs, `re
 
 ## Animal care and evolution
 
-See [the project wiki](../docs/tiny_days_wiki/README.md) for the current care, hourly state changes, hospital, food/toy shop, shared care rewards and weighted evolution rules. V12 adds the schema without resetting existing ownership or assets. Restart the backend and desktop app after updating. Configure care rewards, items and evolution candidates in the admin before using them.
+See [the project wiki](../docs/tiny_days_wiki/README.md) for the current care, hourly state changes, hospital, built-in feeding, item shop, shared care rewards and weighted evolution rules. V12 adds the schema without resetting existing ownership or assets. Restart the backend and desktop app after updating. Configure care rewards, items and evolution candidates in the admin before using them.
+
+V21 removes legacy food catalog entries, inventory, purchase history, and the food definition/drop tables. Feeding is now built in: click to drop a brown 8×8px dot; hungry animals eat it, and uneaten dots disappear after 30 seconds. Restart the backend to apply the migration.
+
+`GET /api/client/me/overview` returns the signed-in member’s account dates, farm grade progress, current animal care summaries, collection/adoption/evolution statistics, inventory and toy-grade quantities, species distribution, and twelve recent persisted activities. The endpoint locks the member and updates hourly care state before calculating statistics. It supports members without a farm and the maximum grade. Counts are scoped to the authenticated member; unsaved lifetime feeding/petting totals are not inferred.
+
+## 게시판
+
+V25에서 공용 gm_board_post 테이블을 생성한다. 관리자 /admin/board에서 공지사항·이벤트·업데이트·일반 라디오 분류, 제목(120자)·본문(10,000자)·공개 여부를 등록/수정하고 삭제한다. 수정/삭제는 version으로 동시 수정 충돌을 확인한다. GET /api/client/posts?page=0은 공개 글을 최신순 페이지당 7개로 반환하고 GET /api/client/posts/{id}는 공개 본문만 제공한다. 본문은 HTML 실행 없이 일반 텍스트와 줄바꿈으로 표시한다. 공용 게시물은 회원탈퇴 시 보존한다. 앱 대시보드 첫 카드에 목록과 이전/다음 페이지 버튼, 상세 모달을 제공한다.

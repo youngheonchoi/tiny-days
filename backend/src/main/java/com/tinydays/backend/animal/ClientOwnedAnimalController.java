@@ -9,20 +9,8 @@ import org.springframework.web.bind.annotation.*;
 public class ClientOwnedAnimalController {
     private final AnimalShelterService shelter;
     private final AnimalCareService care;
-    private final FarmFoodService food;
     private final com.tinydays.backend.storage.AnimalAssetStorage storage;
-    public ClientOwnedAnimalController(AnimalShelterService shelter,AnimalCareService care,com.tinydays.backend.storage.AnimalAssetStorage storage,FarmFoodService food) { this.shelter=shelter; this.care=care; this.storage=storage; this.food=food; }
-    public record DropRequest(UUID id,UUID itemId,Double position,Double startY) {}
-    public record EatRequest(UUID animalId) {}
-    @GetMapping("/food-drops") public FarmFoodService.State foodDrops(Authentication authentication) { return food.list((UUID)authentication.getPrincipal()); }
-    @PostMapping("/food-drops") public FarmFoodService.State dropFood(Authentication authentication,@RequestBody DropRequest body) {
-        if(body.position()==null||body.startY()==null) throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,"먹이를 놓을 위치를 확인해주세요.");
-        return food.drop((UUID)authentication.getPrincipal(),body.id(),body.itemId(),body.position(),body.startY());
-    }
-    @PostMapping("/food-drops/{id}/eat") public FarmFoodService.State eatFood(Authentication authentication,@PathVariable UUID id,@RequestBody EatRequest body) {
-        if(body.animalId()==null) throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,"동물을 확인해주세요.");
-        return food.eat((UUID)authentication.getPrincipal(),id,body.animalId());
-    }
+    public ClientOwnedAnimalController(AnimalShelterService shelter,AnimalCareService care,com.tinydays.backend.storage.AnimalAssetStorage storage) { this.shelter=shelter; this.care=care; this.storage=storage; }
     @GetMapping public List<AnimalCareService.State> list(Authentication authentication) {
         return care.list((UUID)authentication.getPrincipal());
     }

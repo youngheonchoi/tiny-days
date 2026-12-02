@@ -30,8 +30,8 @@ class ItemInventoryMigrationTests {
             assertThat(sql.executeUpdate(grant)).isEqualTo(1);
             assertThatThrownBy(()->sql.executeUpdate("UPDATE gm_inventory SET quantity=2 WHERE item_id='"+floor+"'" )).isInstanceOf(SQLException.class);
             assertThatThrownBy(()->sql.executeUpdate("UPDATE gm_inventory SET quantity=-1 WHERE item_id='"+grass+"'" )).isInstanceOf(SQLException.class);
-            assertThatThrownBy(()->sql.executeUpdate("UPDATE gm_inventory SET asset_type='FOOD' WHERE item_id='"+grass+"'" )).isInstanceOf(SQLException.class);
-            assertThatThrownBy(()->sql.executeUpdate("INSERT INTO gm_food_item(item_id) VALUES ('"+grass+"')")).isInstanceOf(SQLException.class);
+            assertThatThrownBy(()->sql.executeUpdate("UPDATE gm_inventory SET asset_type='TOY' WHERE item_id='"+grass+"'" )).isInstanceOf(SQLException.class);
+            assertThatThrownBy(()->sql.executeUpdate("INSERT INTO gm_toy_item(item_id) VALUES ('"+grass+"')")).isInstanceOf(SQLException.class);
             assertThatThrownBy(()->sql.executeUpdate(grant)).isInstanceOf(SQLException.class);
         }
     }

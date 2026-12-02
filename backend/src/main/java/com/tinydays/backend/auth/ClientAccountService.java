@@ -51,6 +51,7 @@ public class ClientAccountService {
   data.put("authenticated",true);data.put("nickname",member.getNickname());
   data.put("farmName",farm.map(Farm::getName).orElse(null));
   data.put("farmGrade",farm.map(f->f.getGrade().name()).orElse(null));
+  data.put("animalCapacity",farm.map(f->f.getGrade().getAnimalCapacity()).orElse(null));
   data.put("farmGradeName",farm.map(f->f.getGrade().getDisplayName()).orElse(null));
   data.put("points",farm.map(f->Long.toString(f.getPoints())).orElse(null));
   data.put("totalEarnedPoints",farm.map(f->Long.toString(f.getTotalEarnedPoints())).orElse(null));

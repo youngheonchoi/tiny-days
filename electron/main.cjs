@@ -140,22 +140,22 @@ else {
     });
     tray = createSystemTray({ openDashboard, openFarm, hideFarm, quit: () => app.quit() });
     ipcMain.handle('auth:request', async (event, operation, payload) => {
-      if (!trusted(event, dashboard) && !(['floor','tiles','decorations','decoration-image','place-decoration','move-decoration','remove-decoration','owned-animals','owned-animal-image','animal-care','care-item-image','care-shop','buy-care-item','food-drops','drop-food','eat-food-drop'].includes(operation) && trusted(event, farm))) return { ok: false, message: '허용되지 않은 요청입니다.' };
+      if (!trusted(event, dashboard) && !(['floor','tiles','decorations','decoration-image','place-decoration','move-decoration','remove-decoration','owned-animals','owned-animal-image','animal-care','care-item-image','care-shop','buy-care-item'].includes(operation) && trusted(event, farm))) return { ok: false, message: '허용되지 않은 요청입니다.' };
       try {
         const data = await clientAuth.handle(operation, payload || {});
-        if (['animal-care','buy-care-item','drop-food','eat-food-drop'].includes(operation) || (operation === 'food-drops' && data.returned > 0)) {
+        if (['animal-care','buy-care-item'].includes(operation)) {
           for (const target of [farm,dashboard]) if(target && !target.isDestroyed()) {
             target.webContents.send('farm:animals-changed');
             target.webContents.send('inventory:changed');
           }
         }
-        if (['adopt-animal','name-animal','release-animal'].includes(operation) && farm && !farm.isDestroyed()) farm.webContents.send('farm:animals-changed');
+        if (['adopt-animal','adopt-shelter-intake','name-animal','release-animal'].includes(operation) && farm && !farm.isDestroyed()) farm.webContents.send('farm:animals-changed');
         if (operation === 'equip-tile' && farm && !farm.isDestroyed()) farm.webContents.send('farm:floor-changed');
         if (['place-decoration','move-decoration','remove-decoration'].includes(operation)) {
           if (farm && !farm.isDestroyed()) farm.webContents.send('farm:decorations-changed');
           if (dashboard && !dashboard.isDestroyed()) dashboard.webContents.send('inventory:changed');
         }
-        if (operation === 'logout') { decorationToPlace=null; farmEditing=false; if(farm && !farm.isDestroyed()) farm.close(); }
+        if (operation === 'logout' || operation === 'withdraw-account') { decorationToPlace=null; farmEditing=false; if(farm && !farm.isDestroyed()) farm.close(); }
         return { ok: true, data };
       }
       catch (error) { return { ok: false, status: Number(error.status) || 0, message: error.message || '요청에 실패했습니다.' }; }
@@ -178,6 +178,7 @@ else {
       farmEditing=editing;
       if(!adjustment) farm.setIgnoreMouseEvents(!editing,{forward:true});
     });
+    ipcMain.handle('farm:profile', event => trusted(event, farm) ? clientAuth.state() : null);
     ipcMain.handle('farm:name', event => trusted(event, farm) ? clientAuth.getProfile().farmName || '작은 농장' : '');
     ipcMain.handle('app:quit', (event) => { if (trusted(event, dashboard) || trusted(event, farm)) app.quit(); });
     ipcMain.handle('farm:adjust-begin', (event, mode) => trusted(event, farm) && beginAdjustment(mode));

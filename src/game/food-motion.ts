@@ -1,3 +1,11 @@
+export type FoodDrop = { id: string; position: number; startY: number; createdAt: number; landedAt: number; expiresAt: number };
+export function createFoodDrop(id: string, position: number, startY: number, now: number): FoodDrop {
+  return { id, position, startY, createdAt: now, landedAt: now + 600, expiresAt: now + 30_000 };
+}
+export function activeFoodDrops(drops: FoodDrop[], now: number) {
+  return drops.filter(drop => now < drop.expiresAt);
+}
+
 export type FoodCandidate = { id: string; x: number; landed: boolean };
 export type HungryAnimal = { id: string; x: number; fullness: number };
 

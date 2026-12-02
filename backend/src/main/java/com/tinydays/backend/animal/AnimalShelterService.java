@@ -40,7 +40,7 @@ public class AnimalShelterService {
     @Transactional
     public List<Visitor> list(UUID memberId) {
         var visitDate=visitDate(Instant.now());
-        var registered=daily.visitor(visitDate).stream().toList();
+        var registered=daily.visitors(visitDate);
         if(registered.isEmpty()) return List.of();
         var withImages=new HashSet<UUID>();
         assets.findByAnimalIdIn(registered.stream().map(Animal::getId).toList()).forEach(a->withImages.add(a.getAnimalId()));
@@ -76,11 +76,14 @@ public class AnimalShelterService {
         var farm=farms.findByMemberId(memberId).orElseThrow(()->new ResponseStatusException(HttpStatus.CONFLICT,"농장을 먼저 만들어주세요."));
         animals.findById(animalId).filter(a->a.isActive()&&a.getParentAnimalId()==null).orElseThrow(()->new ResponseStatusException(HttpStatus.CONFLICT,"현재 데려갈 수 없는 동물이에요."));
         var date=visitDate(Instant.now());
-        if(daily.visitor(date).filter(a->a.getId().equals(animalId)).isEmpty())
+        if(daily.visitors(date).stream().noneMatch(a->a.getId().equals(animalId)))
             throw new ResponseStatusException(HttpStatus.CONFLICT,"오늘 방문한 동물만 데려갈 수 있어요. 목록을 다시 확인해주세요.");
         int adopted=jdbc.queryForObject("select count(*) from gm_shelter_adoption where farm_id=? and animal_id=? and visit_date=?",
             Integer.class,farm.getId(),animalId,date);
         if(adopted==0) {
+            int capacity=farm.getGrade().getAnimalCapacity();
+            if(owned.findByFarmId(farm.getId()).size()>=capacity)
+                throw new ResponseStatusException(HttpStatus.CONFLICT,farm.getGrade().getDisplayName()+" 등급은 동물을 "+capacity+"마리까지 보유할 수 있어요. 등급을 올리거나 보호소로 보내 자리를 마련해주세요.");
             owned.saveAndFlush(new FarmAnimal(farm.getId(),animalId));
             jdbc.update("insert into gm_shelter_adoption(farm_id,animal_id,visit_date) values(?,?,?)",farm.getId(),animalId,date);
         }

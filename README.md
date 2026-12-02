@@ -62,4 +62,6 @@ Focused grips support left/right arrow keys (10px; Shift: 40px). Layout is saved
 
 ## Animal care and evolution
 
-See [the project wiki](docs/tiny_days_wiki/README.md) for the current care, hourly state changes, hospital, food/toy shop, shared care rewards and weighted evolution rules. V12 adds the schema without resetting existing ownership or assets. Restart the backend and desktop app after updating. Configure care rewards, items and evolution candidates in the admin before using them.
+See [the project wiki](docs/tiny_days_wiki/README.md) for the current care, hourly state changes, hospital, built-in feeding, item shop, shared care rewards and weighted evolution rules. V12 adds the schema without resetting existing ownership or assets. Restart the backend and desktop app after updating. Configure care rewards, items and evolution candidates in the admin before using them.
+
+V21 removes legacy food catalog entries, inventory, purchase history, and the food definition/drop tables. Feeding is now built in: click to drop a brown 8×8px dot; hungry animals eat it, and uneaten dots disappear after 30 seconds. Restart the backend to apply the migration.

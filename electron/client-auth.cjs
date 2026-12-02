@@ -40,6 +40,14 @@ async function createClientAuth({directory, safeStorage, openExternal, onProfile
     catch(error) { if(error.status===401)return profile;throw error; }
   }
   async function handle(operation,payload={}) {
+    if(operation==='withdraw-account') {
+      if(payload.confirmation!=='회원탈퇴')throw new Error('회원탈퇴를 정확히 입력해주세요.');
+      await api('me/withdraw',{confirmation:payload.confirmation},true);
+      await clear();return null;
+    }
+    if(operation==='board-posts'){if(!/^\d{1,6}$/.test(payload.page || '0'))throw new Error('페이지를 확인해주세요.');if(payload.category&&!['NOTICE','EVENT','UPDATE','GENERAL'].includes(payload.category))throw new Error('게시판 종류를 확인해주세요.');return api('posts?page='+(payload.page || '0')+(payload.category?'&category='+payload.category:''));}
+    if(operation==='board-post'){if(typeof payload.id!=='string'||!/^[a-f0-9-]{36}$/i.test(payload.id))throw new Error('게시물을 확인해주세요.');return api('posts/'+payload.id);}
+    if(operation==='account-overview')return api('me/overview',undefined,true);
     if(operation==='state')return state();
     if(operation==='login') {
       const verifier=randomBytes(32).toString('base64url');
@@ -80,18 +88,6 @@ async function createClientAuth({directory, safeStorage, openExternal, onProfile
       if(operation==='move-decoration') return api('farm/decorations/'+payload.id+'/move',{position:Number(payload.position),version:Number(payload.version)},true);
       return api('farm/decorations/'+payload.id+'/remove',{version:Number(payload.version)},true);
     }
-    if(['food-drops','drop-food','eat-food-drop'].includes(operation)) {
-      const uuid = value => typeof value === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(value);
-      if(operation==='food-drops') return api('farm/animals/food-drops',undefined,true);
-      if(!uuid(payload.id)) throw new Error('Invalid food drop ID');
-      if(operation==='eat-food-drop') {
-        if(!uuid(payload.animalId)) throw new Error('Invalid animal ID');
-        return api('farm/animals/food-drops/'+payload.id+'/eat',{animalId:payload.animalId},true);
-      }
-      const ratio = value => typeof value==='string' && value.trim()!=='' && Number.isFinite(Number(value)) && Number(value)>=0 && Number(value)<=1;
-      if(!uuid(payload.itemId)||!ratio(payload.position)||!ratio(payload.startY)) throw new Error('Invalid food drop');
-      return api('farm/animals/food-drops',{id:payload.id,itemId:payload.itemId,position:Number(payload.position),startY:Number(payload.startY)},true);
-    }
     if(['animal-care','care-item-image','care-shop','buy-care-item'].includes(operation)) {
       const uuid = value => typeof value === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(value);
       if(operation==='care-shop') return api('farm/animals/shop',undefined,true);
@@ -104,13 +100,15 @@ async function createClientAuth({directory, safeStorage, openExternal, onProfile
       return api('farm/animals/'+payload.id+'/'+payload.action,{itemId:payload.itemId||null},true);
     }
     if(operation==='shelter-animals') return api('shelter/animals',undefined,true);
+    if(operation==='shelter-intake-state')return api('shelter/intakes/state',undefined,true);
+    if(operation==='adopt-shelter-intake'){if(typeof payload.id!=='string'||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(payload.id))throw new Error('동물을 확인해주세요.');return api('shelter/intakes/'+payload.id+'/adopt',{},true);}
     if(operation==='shelter-intakes') {
       const page=payload.page||'0';
       if(!/^\d{1,6}$/.test(page)) throw new Error('Invalid page');
       return api('shelter/intakes?page='+page,undefined,true);
     }
     if(operation==='release-animal') {
-      if(typeof payload.id!=='string'||!/^[a-f0-9-]{36}$/i.test(payload.id)||typeof payload.reason!=='string'||!payload.reason.trim()||payload.reason.length>500) throw new Error('사유는 1~500자로 입력해주세요.');
+      if(typeof payload.id!=='string'||!/^[a-f0-9-]{36}$/i.test(payload.id)||typeof payload.reason!=='string'||!payload.reason.trim()||payload.reason.length>50) throw new Error('사유는 1~50자로 입력해주세요.');
       return api('shelter/intakes',{id:payload.id,reason:payload.reason},true);
     }
     if(operation==='animal-collection') return api('collection/animals',undefined,true);

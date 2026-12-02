@@ -8,7 +8,7 @@ import type { FloorTile } from '../game/FarmFloor';
 
 const categories: { type: CareItem['type']; name: string }[] = [
   { type: 'STRUCTURE', name: '장식' }, { type: 'MAP_TILE', name: '바닥' },
-  { type: 'FOOD', name: '먹이' }, { type: 'TOY', name: '장난감' },
+  { type: 'TOY', name: '장난감' },
 ];
 const categoryName = (type: CareItem['type']) => categories.find(category => category.type === type)!.name;
 
@@ -35,17 +35,19 @@ export default function CareShop() {
       {categories.map(item => <button key={item.type} className="secondary" type="button" aria-pressed={category === item.type} onClick={() => setCategory(item.type)}>{item.name}</button>)}
     </div>
     {care.loading && <p role="status">상점을 불러오는 중…</p>}
-    {care.error && <p role="alert">{care.error} <button className="text-button" onClick={() => void care.refresh()}>다시 불러오기</button></p>}
-    <Toast message={care.message} />
+    <Toast message={care.error || care.message} />
     {!care.loading && !care.error && !visibleItems.length && <p className="shop-empty">아직 등록된 {categoryName(category)} 상품이 없어요.</p>}
     <ul className="care-shop-list">{visibleItems.map(item => <li key={item.id}>
       <div className="shop-item-image" tabIndex={0} aria-label={`${item.name} 설명`} aria-describedby={`shop-description-${item.id}`}>
         <ItemImage item={item} />
         <div className="shop-item-tooltip" id={`shop-description-${item.id}`} role="tooltip">
-          <p>{item.description || ''}</p>
+          {item.type === 'TOY' ? <>
+            <strong className="toy-grade-name" data-toy-grade={item.grade}>{item.name}</strong>
+            <p>쓰다듬기 친밀도 +{item.intimacyGain}%</p>
+          </> : <p>{item.description || ''}</p>}
         </div>
       </div>
-      <h2>{item.name}</h2>
+      <h2 className="toy-grade-name" data-toy-grade={item.type === 'TOY' ? item.grade : undefined}>{item.name}</h2>
       <button className="primary" disabled={care.busy || care.loading || (item.type === 'MAP_TILE' && BigInt(item.quantity) > 0n)} onClick={() => void care.buy(item.id)}>{item.type === 'MAP_TILE' && BigInt(item.quantity) > 0n ? '보유중' : item.price === '0' ? '무료' : BigInt(item.price).toLocaleString() + 'P · 구입'}</button>
     </li>)}</ul>
   </section>;

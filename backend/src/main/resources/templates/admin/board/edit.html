@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"><head th:replace="~{admin/fragments/layout :: head('게시물 관리')}"></head><body class="app"><aside th:replace="~{admin/fragments/layout :: sidebar('board')}"></aside><main>
+<div class="toolbar"><h1 th:text="${editing ? '게시물 상세 / 수정' : '게시물 등록'}"></h1><a th:href="@{/admin/board}">목록</a></div>
+<p class="notice" role="status" th:if="${message}" th:text="${message}"></p><p class="error" role="alert" th:if="${error}" th:text="${error}"></p>
+<form class="edit-form" method="post" th:action="@{${editing ? '/admin/board/' + id : '/admin/board'}}">
+<input th:if="${editing}" type="hidden" name="version" th:value="${form['version']}">
+<fieldset class="board-categories"><legend>게시판 종류</legend><label th:each="category : ${categories}"><input type="radio" name="category" th:value="${category.name()}" th:checked="${form['category'] == category.name()}" required><span th:text="${category.label}"></span></label></fieldset>
+<label for="title">제목</label><input id="title" name="title" th:value="${form['title']}" maxlength="120" required>
+<label for="content">내용</label><textarea id="content" name="content" rows="16" maxlength="10000" th:text="${form['content']}" required></textarea>
+<label class="check"><input type="checkbox" name="published" value="true" th:checked="${form['published'] == 'true'}">앱에 공개</label>
+<div class="actions"><button type="submit" th:text="${editing ? '저장' : '등록'}"></button></div></form>
+<section class="danger-zone" th:if="${editing}"><h2>게시물 삭제</h2><form method="post" th:action="@{/admin/board/{id}/delete(id=${id})}" data-confirm="게시물을 삭제할까요? 앱 목록에서도 사라집니다."><input type="hidden" name="version" th:value="${form['version']}"><button class="danger" type="submit">삭제</button></form></section>
+</main></body></html>

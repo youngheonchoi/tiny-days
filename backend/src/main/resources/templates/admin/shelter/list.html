@@ -5,10 +5,10 @@
 <h1>보호소 관리</h1>
 <p class="notice" th:if="${message}" th:text="${message}"></p><p class="error" th:if="${error}" th:text="${error}"></p>
 <article th:each="entry : ${entries}">
-<h2 th:text="${entry.name}"></h2>
+<h2 th:text="${entry.name}"></h2><p th:if="${entry.adopted}" class="muted">새 가족을 만난 동물입니다.</p>
 <form class="edit-form" method="post" th:action="@{/admin/shelter/{id}(id=${entry.intakeId})}">
 <input type="hidden" name="version" th:value="${entry.version}">
-<label>내보낸 사유<textarea name="reason" maxlength="500" required th:text="${entry.reason}"></textarea></label>
+<label>내보낸 사유<textarea name="reason" maxlength="50" required th:text="${entry.reason}"></textarea></label>
 <label><input type="checkbox" name="published" value="true" th:checked="${entry.published}"> 공개</label>
 <button type="submit">저장</button></form></article>
 <nav><a th:if="${page > 0}" th:href="@{/admin/shelter(page=${page - 1})}">이전</a>

@@ -14,6 +14,8 @@ export default function Farm() {
   const host = useRef<HTMLDivElement>(null);
   const activePointer = useRef<number | null>(null);
   const [adjusting, setAdjusting] = useState(false);
+  const [feedControl, setFeedControl] = useState<HTMLDivElement | null>(null);
+  const [decorationControl, setDecorationControl] = useState<HTMLDivElement | null>(null);
   const [error, setError] = useState('');
   const [floor, setFloor] = useState<FloorTile | null>(null);
   const [floorError, setFloorError] = useState('');
@@ -127,14 +129,17 @@ export default function Farm() {
   return <div className="farm-shell" data-adjusting={adjusting}>
     <div className="game-host" ref={host} />
     {floor?.imageDataUrl && <FarmFloor tile={floor} />}
-    <FarmDecorations floorHeight={floor?.imageDataUrl ? floor.frameHeight || 0 : 0} />
-    <FarmAnimals floorHeight={floor?.imageDataUrl ? floor.frameHeight || 0 : 0} />
+    <FarmDecorations controlHost={decorationControl} disabled={adjusting} floorHeight={floor?.imageDataUrl ? floor.frameHeight || 0 : 0} />
+    <FarmAnimals controlHost={feedControl} floorHeight={floor?.imageDataUrl ? floor.frameHeight || 0 : 0} />
+    <aside className="farm-menu" aria-label="농장 메뉴" data-farm-control
+      onPointerEnter={enableControl} onPointerLeave={leaveControl} onFocusCapture={enableControl}>
+      <div className="farm-menu-slot" ref={setFeedControl} />
+      <div className="farm-menu-slot" ref={setDecorationControl} />
+      <button type="button" title="대시보드 열기" onClick={() => window.desktop?.openDashboard()}>메뉴</button>
+    </aside>
     {handle('left', '왼쪽 끝으로 농장 너비 조절', 'farm-resize farm-resize-left')}
     {handle('right', '오른쪽 끝으로 농장 너비 조절', 'farm-resize farm-resize-right')}
     {handle('move', '농장 좌우 이동', 'farm-move')}
-    <div className="farm-toolbar" data-farm-control onPointerEnter={enableControl} onPointerLeave={leaveControl}>
-      <button title="대시보드 열기 · 종료는 트레이 메뉴에서" aria-label="대시보드 열기" onClick={() => window.desktop?.openDashboard()}>메뉴</button>
-    </div>
     {(error || floorError) && <div className="farm-layout-error" role="status">{error || floorError}</div>}
   </div>;
 }

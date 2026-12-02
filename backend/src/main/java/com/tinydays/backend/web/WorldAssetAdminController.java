@@ -14,7 +14,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import java.util.*;
 
 @Controller
-@RequestMapping("/admin/{section:structures|maps|foods|toys}")
+@RequestMapping("/admin/{section:structures|maps|toys}")
 public class WorldAssetAdminController {
     private final WorldAssetRepository repository;
     private final WorldAssetService service;
@@ -23,7 +23,7 @@ public class WorldAssetAdminController {
         WorldAssetService.typeFor(section);
         model.addAttribute("section", section);
         model.addAttribute("base", "/admin/" + section);
-        String label=switch(section) { case "structures" -> "구조물"; case "maps" -> "바닥 타일"; case "foods" -> "먹이"; default -> "장난감"; };
+        String label=switch(section) { case "structures" -> "구조물"; case "maps" -> "바닥 타일"; default -> "장난감"; };
         model.addAttribute("title",label+" 관리"); model.addAttribute("itemLabel",label);
     }
     @GetMapping

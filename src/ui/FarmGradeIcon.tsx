@@ -12,7 +12,7 @@ import sunlight from '../assets/grades/SUNLIGHT.png';
 import paradise from '../assets/grades/PARADISE.png';
 
 // Bounds exclude the transparent margins of the supplied 1254px images.
-const icons: Record<string, { src: string; bounds: [number, number, number, number] }> = {
+export const icons: Record<string, { src: string; bounds: [number, number, number, number] }> = {
   SEED: { src: seed, bounds: [463, 481, 777, 818] },
   SPROUT: { src: sprout, bounds: [403, 471, 850, 843] },
   LEAF: { src: leaf, bounds: [371, 442, 865, 881] },

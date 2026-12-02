@@ -104,10 +104,6 @@ public class AnimalCareService {
         switch(action) {
             case "feed" -> {
                 if(e.getFullness()==100) throw conflict("이미 배가 불러요.");
-                var food=items.findById(Objects.requireNonNullElse(itemId,new UUID(0,0)))
-                    .filter(i->i.isActive()&&i.getType().equals("FOOD")).orElseThrow(()->conflict("먹이를 선택해주세요."));
-                var stock=inventory.findByFarmIdAndWorldAssetId(farm.getId(),food.getId()).orElseThrow(()->conflict("먹이가 부족해요. 상점에서 구입해주세요."));
-                if(stock.getQuantity()==1) inventory.delete(stock); else stock.consumeOne();
                 e.feed(); reward(farm,animal); message="먹이를 먹었어요. 포만감이 100%가 되었어요.";
             }
             case "pet" -> {
@@ -146,14 +142,6 @@ public class AnimalCareService {
         }
         owned.flush(); inventory.flush(); farms.flush();
         return new Result(states(memberId,farm,now),Long.toString(farm.getPoints()),message);
-    }
-    public Result feedReserved(UUID memberId,UUID id) {
-        var farm=lock(memberId); var now=Instant.now(); advance(farm,now);
-        var e=entry(farm,id);
-        if(e.getFullness()==100) throw conflict("이미 배가 불러요.");
-        e.feed(); reward(farm,animals.findById(e.getAnimalId()).orElseThrow());
-        owned.flush(); farms.flush();
-        return new Result(states(memberId,farm,now),Long.toString(farm.getPoints()),"바닥의 먹이를 먹었어요. 포만감이 100%가 되었어요.");
     }
     private void reward(Farm farm,Animal animal) { long points=root(animal).getCarePoints(); if(points>0) farm.earnPoints(points); }
     static Animal pickCandidate(List<Animal> children,long roll) {

@@ -53,3 +53,5 @@ small { display: block; margin-top: 6px; }
 .member-info dt { color: #666; }
 .member-info dd { margin: 0; overflow-wrap: anywhere; }
 .edit-form select { width: 100%; }
+
+.board-categories{display:flex;flex-wrap:wrap;gap:16px;border:1px solid #d6dcd0;padding:16px;border-radius:6px}.board-categories label{display:flex;align-items:center;gap:6px}.board-categories input[type=radio]{width:auto;margin:0}

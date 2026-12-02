@@ -23,7 +23,7 @@ public class ClientSecurityConfig {
   var source=new UrlBasedCorsConfigurationSource();source.registerCorsConfiguration("/api/client/**",cors);
   return http.securityMatcher("/api/client/**").cors(c->c.configurationSource(source)).csrf(c->c.disable())
    .sessionManagement(s->s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-   .authorizeHttpRequests(a->a.requestMatchers("/api/client/weather","/api/client/login-attempts","/api/client/login-attempts/*/exchange").permitAll().anyRequest().hasRole("MEMBER"))
+   .authorizeHttpRequests(a->a.requestMatchers(org.springframework.http.HttpMethod.GET,"/api/client/posts","/api/client/posts/*").permitAll().requestMatchers("/api/client/weather","/api/client/login-attempts","/api/client/login-attempts/*/exchange").permitAll().anyRequest().hasRole("MEMBER"))
    .exceptionHandling(e->e.authenticationEntryPoint((req,res,ex)->res.setStatus(401)))
    .addFilterBefore(new ClientSessionFilter(accounts),UsernamePasswordAuthenticationFilter.class).build();
  }

@@ -56,7 +56,7 @@ export default function AnimalShelter({ hasFarm, onRequireFarm, onAdopted }: { h
   }
   if (showIntakes) return <section className="animal-shelter">
     <div className="shelter-list-heading"><button className="text-button" onClick={() => setShowIntakes(false)}>← 돌아가기</button><h2>새 가족을 기다리는 동물</h2></div>
-    <ShelterIntakes />
+    <ShelterIntakes hasFarm={hasFarm} onRequireFarm={onRequireFarm} />
   </section>;
   if (!showToday) return <section className="shelter-choices" aria-label="동물 보호소 분류">
     <button className="shelter-choice" type="button" onClick={() => setShowToday(true)}>오늘 온 동물<img src={todayImage} alt="" /></button>
@@ -72,7 +72,7 @@ export default function AnimalShelter({ hasFarm, onRequireFarm, onAdopted }: { h
       {error && <div className="shelter-load-error" role="alert"><p>{error}</p><button className="secondary" onClick={() => setRetry(value => value + 1)}>다시 불러오기</button></div>}
       {!loading && !error && animals.length === 0 && <p className="shelter-placeholder">표시할 동물이 없습니다.</p>}
       {!loading && animals.length > 0 && <ul className="shelter-animal-list">{animals.map(animal => <AnimalCard key={animal.id} animal={animal}>
-        <button className="shelter-adopt-button" disabled={!!adopting || animal.owned} onClick={() => void adopt(animal)}>{animal.owned ? '데려옴' : adopting === animal.id ? '데려오는 중…' : '데려가기'}</button>
+        <button className="shelter-adopt-button" disabled={!!adopting || animal.owned} onClick={() => void adopt(animal)}>{adopting === animal.id ? '데려오는 중…' : '데려가기'}</button>
       </AnimalCard>)}</ul>}
     </div>
   </section>;

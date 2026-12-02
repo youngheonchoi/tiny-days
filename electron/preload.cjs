@@ -4,6 +4,7 @@ contextBridge.exposeInMainWorld('desktop', {
   setDashboardOpacity: (value) => ipcRenderer.send('dashboard:set-opacity', value),
   authRequest: (operation, payload) => ipcRenderer.invoke('auth:request', operation, payload),
   getFarmName: () => ipcRenderer.invoke('farm:name'),
+  getFarmProfile: () => ipcRenderer.invoke('farm:profile'),
   onAnimalsChanged: (callback) => {
     const listener = () => callback();
     ipcRenderer.on('farm:animals-changed', listener);

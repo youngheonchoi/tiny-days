@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { PointerEvent } from 'react';
 import { auth } from '../api/auth';
 import type { FloorTile } from './FarmFloor';
@@ -9,7 +10,7 @@ type Item = { id: string; name: string; active: boolean; hasImage: boolean; quan
 type State = { placements: Placement[]; items: Item[] };
 const clamp = (value: number) => Math.max(0, Math.min(1, value));
 
-export default function FarmDecorations({ floorHeight }: { floorHeight: number }) {
+export default function FarmDecorations({ floorHeight, controlHost, disabled }: { floorHeight: number; controlHost: HTMLDivElement | null; disabled: boolean }) {
   const root = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<State>({ placements: [], items: [] });
   const [sprites, setSprites] = useState<Record<string, FloorTile>>({});
@@ -137,6 +138,12 @@ export default function FarmDecorations({ floorHeight }: { floorHeight: number }
     else setDraft(null);
   }
   function stopDrag() { drag.current = null; setDraft(null); }
+  function exitEditing() {
+    const pointer = drag.current?.pointer;
+    stopDrag();
+    if (pointer !== undefined && root.current?.hasPointerCapture(pointer)) root.current.releasePointerCapture(pointer);
+    cancelPending(); setEditing(false); setSelected(null);
+  }
   const selectedPlacement = state.placements.find(p => p.id === selected);
   const pendingItem = state.items.find(item => item.id === pending?.itemId);
   const canPlace = pendingItem?.active && pendingItem.hasImage && BigInt(pendingItem.available) > 0n;
@@ -144,7 +151,7 @@ export default function FarmDecorations({ floorHeight }: { floorHeight: number }
   useEffect(() => {
     function key(event: globalThis.KeyboardEvent) {
       if (!editing || mutating.current) return;
-      if (event.key === 'Escape') { stopDrag(); cancelPending(); setEditing(false); setSelected(null); }
+      if (event.key === 'Escape') { event.preventDefault(); exitEditing(); }
     }
     window.addEventListener('keydown', key);
     window.addEventListener('blur', stopDrag);
@@ -152,6 +159,11 @@ export default function FarmDecorations({ floorHeight }: { floorHeight: number }
   }, [editing]);
 
   return <div ref={root} className={`farm-decorations${editing ? ' is-editing' : ''}`}
+    onContextMenu={event => {
+      if (!editing) return;
+      event.preventDefault();
+      if (!mutating.current) exitEditing();
+    }}
     onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={stopDrag} onLostPointerCapture={stopDrag}
     onPointerDown={event => {
       if (event.target !== event.currentTarget || !editing || busy || event.button !== 0) return;
@@ -184,12 +196,12 @@ export default function FarmDecorations({ floorHeight }: { floorHeight: number }
       </button>;
     })}
     {editing && pending && sprites[pending.itemId] && <div className="decoration-ghost" style={{ ...dimensions(pending.itemId), left: ghost * Math.max(0, size.width - dimensions(pending.itemId).width), bottom: floorHeight }}><DecorationSprite sprite={sprites[pending.itemId]} /></div>}
-    <div className="decoration-toolbar" data-farm-control onPointerEnter={() => window.desktop?.setClickThrough(false)} onPointerLeave={() => { if (!editing) window.desktop?.setClickThrough(true); }}>
-      {editing && selectedPlacement && !pending && <button disabled={busy} onClick={() => void mutate('remove-decoration', { id: selectedPlacement.id, version: String(selectedPlacement.version) })}>회수</button>}
-      <button disabled={busy} onClick={() => { stopDrag(); if (editing) cancelPending(); setEditing(!editing); setSelected(null); }}>{editing ? '완료' : '꾸미기'}</button>
-    </div>
+    {controlHost && createPortal(
+      <button type="button" onPointerEnter={() => window.desktop?.setClickThrough(false)} onFocus={() => window.desktop?.setClickThrough(false)} disabled={busy || disabled} aria-pressed={editing} onClick={() => { stopDrag(); if (editing) cancelPending(); setEditing(!editing); setSelected(null); }}>{editing ? '완료' : '배치'}</button>,
+      controlHost)}
     {editing && !error && <div className="decoration-help" role="status" data-farm-control>
-      {busy ? '저장하는 중…' : pending ? `${pendingItem?.name || '장식'} · ${canPlace ? '바닥의 원하는 위치를 클릭해주세요.' : '배치 가능한 장식과 수량을 확인해주세요.'}` : '장식을 드래그해서 이동하거나 선택 후 회수해주세요.'}
+      {busy ? '저장하는 중…' : pending ? `${pendingItem?.name || '장식'} · ${canPlace ? '바닥의 원하는 위치를 클릭해주세요.' : '배치 가능한 장식과 수량을 확인해주세요.'}` : '장식을 드래그해서 이동하거나 선택 후 회수해주세요.'} · Esc / 우클릭으로 종료
+      {selectedPlacement && !pending && <button disabled={busy} onClick={() => void mutate('remove-decoration', { id: selectedPlacement.id, version: String(selectedPlacement.version) })}>회수</button>}
       {pending && !busy && <button onClick={cancelPending}>취소</button>}
     </div>}
     {error && <div className="decoration-error" role="alert" data-farm-control onPointerEnter={() => window.desktop?.setClickThrough(false)} onPointerLeave={() => { if (!editing) window.desktop?.setClickThrough(true); }}>{error} <button disabled={busy} onClick={() => { setError(''); setRetry(n => n + 1); void refresh(); }}>다시 불러오기</button></div>}

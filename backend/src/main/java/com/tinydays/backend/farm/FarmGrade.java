@@ -26,6 +26,10 @@ public enum FarmGrade {
         return displayName;
     }
 
+    public int getAnimalCapacity() {
+        return (ordinal() + 1) * 3;
+    }
+
     public long getRequiredPoints() {
         return requiredPoints;
     }

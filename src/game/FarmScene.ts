@@ -10,16 +10,27 @@ export class FarmScene extends Phaser.Scene {
   constructor() { super('FarmScene'); }
 
   create() {
-    this.clouds = [0, 1].map((index) => {
+    const cloudPositions = [0.05, 0.17, 0.36, 0.44, 0.72, 0.93];
+    this.clouds = cloudPositions.map((position, index) => {
       const cloud = this.add.graphics().setName('farm-cloud-' + index);
       cloud.fillStyle(0xe3e9e5).fillEllipse(0, 2, 32, 10);
       cloud.fillStyle(0xfffdf4).fillCircle(-8, 0, 6).fillCircle(0, -4, 8).fillCircle(9, 0, 6).fillEllipse(0, 2, 29, 8);
-      cloud.setPosition(this.scale.width * (0.32 + index * 0.42), 62 + index * 12);
-      cloud.setScale(index === 0 ? 1 : 0.75).setAlpha(0.85);
+      cloud.setPosition(this.scale.width * position, 62 + (index % 2) * 12);
+      cloud.setScale(index % 2 === 0 ? 1 : 0.75).setAlpha(0.85);
       return cloud;
     });
     this.sign = new FarmSign(this, '작은 농장');
-    window.desktop?.getFarmName().then(name => { if (name && this.sys.isActive()) this.sign.setFarmName(name); }).catch(() => {});
+    const refreshProfile = () => {
+      window.desktop?.getFarmProfile().then(profile => {
+        if (!this.sys.isActive() || !profile?.authenticated) return;
+        if (profile.farmName) this.sign.setFarmName(profile.farmName);
+        this.sign.setGrade(profile.farmGrade);
+      }).catch(() => {});
+    };
+    refreshProfile();
+    const unsubscribeProfile = window.desktop?.onAnimalsChanged(refreshProfile);
+    this.time.addEvent({ delay: 30000, loop: true, callback: refreshProfile });
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => unsubscribeProfile?.());
     const move = (event: MouseEvent) => { this.pointer = { x: event.clientX, y: event.clientY }; this.updateClickThrough(); };
     const leave = (event: MouseEvent) => { if (!event.relatedTarget) { this.pointer = null; this.updateClickThrough(); } };
     window.addEventListener('mousemove', move);

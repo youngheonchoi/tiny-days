@@ -5,8 +5,8 @@ import FarmAnimalSprite from './FarmAnimalSprite';
 import type { AnimalSprite } from './FarmAnimalSprite';
 import { FarmDroppedFood, FarmFeedControls, useFarmFeeding } from './FarmFeeding';
 
-export default function FarmAnimals({ floorHeight }: { floorHeight: number }) {
-  const care = useAnimalCare();
+export default function FarmAnimals({ floorHeight, controlHost }: { floorHeight: number; controlHost: HTMLDivElement | null }) {
+  const care = useAnimalCare(false);
   const host = useRef<HTMLDivElement>(null);
   const [sprites, setSprites] = useState<Record<string, AnimalSprite>>({});
   const [imageError, setImageError] = useState('');
@@ -14,7 +14,7 @@ export default function FarmAnimals({ floorHeight }: { floorHeight: number }) {
   const [feeds, setFeeds] = useState<Record<string, number>>({});
   const previousFullness = useRef(new Map<string, number>());
   const positions = useRef(new Map<string, number>());
-  const feeding = useFarmFeeding({ animals: care.animals, items: care.items, width: size.width, positions,
+  const feeding = useFarmFeeding({ animals: care.animals, width: size.width, positions,
     onEaten: (id, result) => {
       previousFullness.current.set(id, 100);
       care.receive(result);
@@ -75,8 +75,8 @@ export default function FarmAnimals({ floorHeight }: { floorHeight: number }) {
           onPosition={x => positions.current.set(a.ownedAnimalId, x)} />;
       })}
     </div>
-    <FarmDroppedFood drops={feeding.drops} items={care.items} floorHeight={floorHeight} />
-    <FarmFeedControls feeding={feeding} items={care.items} floorHeight={floorHeight} />
+    <FarmDroppedFood drops={feeding.drops} floorHeight={floorHeight} />
+    <FarmFeedControls controlHost={controlHost} feeding={feeding} floorHeight={floorHeight} />
     {(care.error || imageError) && <div className="farm-animal-error" role="status">{care.error || imageError}</div>}
   </>;
 }

@@ -11,6 +11,7 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 @Transactional(readOnly=true)
 public class FarmTileService {
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
     private final FarmRepository farms;
     private final FarmInventoryRepository inventory;
     private final WorldAssetRepository assets;
@@ -18,10 +19,10 @@ public class FarmTileService {
     private final DecorationPlacementRepository placements;
     private final com.tinydays.backend.animal.FarmAnimalRepository animals;
 
-    public FarmTileService(FarmRepository farms, FarmInventoryRepository inventory, WorldAssetRepository assets, MemberRepository members, DecorationPlacementRepository placements,com.tinydays.backend.animal.FarmAnimalRepository animals) {
+    public FarmTileService(FarmRepository farms, FarmInventoryRepository inventory, WorldAssetRepository assets, MemberRepository members, DecorationPlacementRepository placements,com.tinydays.backend.animal.FarmAnimalRepository animals,org.springframework.jdbc.core.JdbcTemplate jdbc) {
         this.farms=farms; this.inventory=inventory; this.assets=assets; this.members=members;
         this.placements=placements;
-        this.animals=animals;
+        this.animals=animals; this.jdbc=jdbc;
     }
 
     private boolean usable(WorldAsset asset) {
@@ -39,7 +40,7 @@ public class FarmTileService {
         farm.equipTile(asset.getId());
     }
 
-    public record Tile(UUID id, String code, String name, InventoryCategory category, boolean equipped, String quantity, String placed, String available, String description, boolean active, boolean hasImage, String imageVersion) {}
+    public record Tile(UUID id, String code, String name, InventoryCategory category, boolean equipped, String quantity, String placed, String available, String description, boolean active, boolean hasImage, String imageVersion,String grade,int intimacyGain) {}
 
     public List<Tile> list(UUID memberId) {
         var farm=farms.findByMemberId(memberId);
@@ -50,7 +51,9 @@ public class FarmTileService {
         var counts=new HashMap<UUID,Long>();
         placements.findAllByFarmId(farm.get().getId()).forEach(p->counts.merge(p.getItemId(),1L,Long::sum));
         animals.findByFarmId(farm.get().getId()).stream().filter(a->a.getToyItemId()!=null).forEach(a->counts.merge(a.getToyItemId(),1L,Long::sum));
-        return assets.findAllById(quantities.keySet()).stream().map(a->new Tile(a.getId(),a.getCode(),a.getName(),category(a.getType()),a.getId().equals(farm.get().getEquippedMapAssetId()),Long.toString(quantities.get(a.getId())),Long.toString(counts.getOrDefault(a.getId(),0L)),Long.toString(Math.max(0,quantities.get(a.getId())-counts.getOrDefault(a.getId(),0L))),a.getDescription(),a.isActive(),a.getObjectKey()!=null,Long.toString(a.getVersion())))
+        var definitions=new HashMap<UUID,Map<String,Object>>();
+        jdbc.queryForList("select t.item_id,t.grade,t.intimacy_gain from gm_toy_item t join gm_inventory i on i.item_id=t.item_id where i.farm_id=?",farm.get().getId()).forEach(row->definitions.put((UUID)row.get("item_id"),row));
+        return assets.findAllById(quantities.keySet()).stream().map(a->new Tile(a.getId(),a.getCode(),a.getName(),category(a.getType()),a.getId().equals(farm.get().getEquippedMapAssetId()),Long.toString(quantities.get(a.getId())),Long.toString(counts.getOrDefault(a.getId(),0L)),Long.toString(Math.max(0,quantities.get(a.getId())-counts.getOrDefault(a.getId(),0L))),a.getDescription(),a.isActive(),a.getObjectKey()!=null,Long.toString(a.getVersion()),(String)definitions.getOrDefault(a.getId(),Map.of("grade","", "intimacy_gain",0)).get("grade"),((Number)definitions.getOrDefault(a.getId(),Map.of("grade","", "intimacy_gain",0)).get("intimacy_gain")).intValue()))
             .sorted(Comparator.comparing(Tile::code)).toList();
     }
 
@@ -58,7 +61,6 @@ public class FarmTileService {
         return switch(type) {
             case "STRUCTURE" -> InventoryCategory.DECORATION;
             case "MAP_TILE" -> InventoryCategory.FLOOR;
-            case "FOOD" -> InventoryCategory.FOOD;
             case "TOY" -> InventoryCategory.TOY;
             default -> throw new IllegalArgumentException("Unknown item type");
         };

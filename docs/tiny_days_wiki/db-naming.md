@@ -32,11 +32,10 @@
 | `gm_farm` | 회원이 보유한 농장 |
 | `gm_animal` | 동물 종류 기본 정보 |
 | `gm_animal_asset` | 동물 공통 PNG+JSON 에셋 (기존 단계 컬럼은 호환용 보존) |
-| `gm_item` | 구조물·바닥·먹이·장난감 공통 카탈로그 (V8에서 gm_world_asset 이름 변경) |
+| `gm_item` | 구조물·바닥·장난감 공통 카탈로그 (V8에서 gm_world_asset 이름 변경) |
 | `gm_farm_animal` | 농장에서 키우는 개별 동물 |
 | `gm_item_purchase` | 아이템 구매와 요청 중복 방지 이력 |
 | `gm_animal_evolution` | 기본 동물→하위 동물 성장 결과 이력 |
-| `gm_food_drop` | 농장 바닥에 놓은 먹이 예약·섭취·자동 회수 이력 |
 | `gm_crop` | 작물 종류 기본 정보 |
 | `gm_fish` | 물고기 종류 기본 정보 |
 
@@ -108,3 +107,5 @@ COMMENT ON COLUMN gm_animal_asset.frame_width IS '프레임 너비 (px)';
 - `member_id`는 `mb_member.member_id`를 참조하며 삭제 전 자식 데이터를 명시적으로 정리한다.
 - 소셜 연동은 `(provider, subject)`가 고유하고 농장은 `member_id`당 하나다. 세션 토큰 원문은 저장하지 않고 `token_hash`에 SHA-256 해시를 저장한다.
 - 세션 만료 일시는 `expires_dtm`, 등록 일시는 `reg_dtm`을 사용한다.
+
+V21에서 기존 먹이 전용 `gm_food_item`, `gm_food_drop` 테이블과 먹이 카탈로그·재고·구매 이력을 제거한다. 기본 먹이는 게임 화면 메모리에서만 관리한다.

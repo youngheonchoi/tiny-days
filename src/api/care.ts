@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { auth } from './auth';
+import type { Profile } from './auth';
 import type { Animal } from '../ui/AnimalCard';
 import sickBubble from '../assets/bubbles/sick.png';
 import hungryBubble from '../assets/bubbles/hungry.png';
@@ -11,7 +12,7 @@ export type CareAnimal = Animal & {
   bubble: 'HEALTH' | 'HUNGER' | 'PET' | 'GROW' | null; nextPetAt: string | null; nextCheckAt: string;
   toyItemId: string | null; canGrow: boolean; carePoints: number; petGain: number; canName: boolean;
 };
-export type CareItem = { id: string; name: string; description: string; type: 'FOOD' | 'TOY' | 'STRUCTURE' | 'MAP_TILE'; price: string;
+export type CareItem = { id: string; name: string; description: string; type: 'TOY' | 'STRUCTURE' | 'MAP_TILE'; price: string;
   hasImage: boolean; grade: string; intimacyGain: number; quantity: string; equipped: string };
 export type CareAction = 'feed' | 'pet' | 'heal' | 'toy' | 'grow';
 export type CareResult = { animals: CareAnimal[]; points: string; message: string };
@@ -23,9 +24,10 @@ export const bubbles = {
   GROW: { image: growBubble, label: '성장할 수 있어요', width: 1261, height: 1247, viewBox: '245 269 772 752' },
 };
 
-export function useAnimalCare() {
+export function useAnimalCare(loadItems = true) {
   const [animals, setAnimals] = useState<CareAnimal[]>([]);
   const [items, setItems] = useState<CareItem[]>([]);
+  const [capacity, setCapacity] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -37,11 +39,13 @@ export function useAnimalCare() {
     const current = ++generation.current;
     try {
       const list = await auth<CareAnimal[]>('owned-animals');
-      const shop = await auth<CareItem[]>('care-shop');
+      const shop = loadItems ? await auth<CareItem[]>('care-shop') : [];
+      const profile = loadItems ? await auth<Profile>('state') : null;
+      if (alive.current && current === generation.current) setCapacity(profile?.animalCapacity ?? null);
       if (alive.current && current === generation.current) { setAnimals(list); setItems(shop); setError(''); }
     } catch (e) { if (alive.current && current === generation.current) setError((e as Error).message); }
     finally { if (alive.current && current === generation.current) setLoading(false); }
-  }, []);
+  }, [loadItems]);
   useEffect(() => {
     alive.current = true;
     const update = () => { if (!document.hidden) void refresh(); };
@@ -100,6 +104,6 @@ export function useAnimalCare() {
     if (alive.current) setItems(result);
     return '아이템을 받았어요. 가방에 보관했어요.';
   });
-  return { animals, items, loading, busy, error: actionError || error, message,
+  return { animals, items, capacity, loading, busy, error: actionError || error, message,
     refresh: () => { setActionError(''); return refresh(); }, receive, act, buy, nameAnimal, releaseAnimal };
 }

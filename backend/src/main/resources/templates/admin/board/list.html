@@ -1,0 +1,8 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"><head th:replace="~{admin/fragments/layout :: head('게시판 관리')}"></head><body class="app"><aside th:replace="~{admin/fragments/layout :: sidebar('board')}"></aside><main>
+<div class="toolbar"><h1>게시판 관리</h1><a class="button" th:href="@{/admin/board/new}">게시물 등록</a></div>
+<p class="notice" role="status" th:if="${message}" th:text="${message}"></p>
+<p class="muted">공지사항 · 이벤트 · 업데이트 · 일반 게시물을 관리합니다. 공개 게시물은 앱 대시보드에 표시됩니다.</p>
+<div class="table-wrap"><table><thead><tr><th>종류</th><th>제목</th><th>공개</th><th>등록일</th></tr></thead><tbody><tr th:each="post : ${posts.items}"><td th:text="${post.category.label}"></td><td><a th:href="@{/admin/board/{id}(id=${post.id})}" th:text="${post.title}"></a></td><td th:text="${post.published ? '공개' : '비공개'}"></td><td th:text="${#temporals.format(post.createdAt.atZone(T(java.time.ZoneId).of('Asia/Seoul')), 'yyyy-MM-dd HH:mm')}"></td></tr><tr th:if="${posts.items.empty}"><td colspan="4" class="empty">등록된 게시물이 없습니다.</td></tr></tbody></table></div>
+<nav class="pagination" aria-label="게시물 페이지"><a th:if="${posts.page > 0}" th:href="@{/admin/board(page=${posts.page - 1})}">이전</a><span th:text="${(posts.page + 1) + ' / ' + posts.totalPages}"></span><a th:if="${posts.page + 1 < posts.totalPages}" th:href="@{/admin/board(page=${posts.page + 1})}">다음</a></nav>
+</main></body></html>

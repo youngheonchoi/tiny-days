@@ -11,6 +11,7 @@ export default function App() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const loginAttempt = useRef(0);
+  const authRevision = useRef(0);
   const [loginOpen, setLoginOpen] = useState(false);
   const [farmSetupOpen, setFarmSetupOpen] = useState(false);
   const [pending, setPending] = useState(false);
@@ -19,7 +20,7 @@ export default function App() {
   const [farmName, setFarmName] = useState('');
   useEffect(() => {
     let disposed = false;
-    const refresh = () => auth<Profile>('state').then(value => { if (!disposed) setProfile(value); }).catch(() => { if (!disposed) setProfile(current => current || {authenticated: false}); });
+    const refresh = () => { const revision = authRevision.current; return auth<Profile>('state').then(value => { if (!disposed && revision === authRevision.current) setProfile(value); }).catch(() => { if (!disposed && revision === authRevision.current) setProfile(current => current || {authenticated: false}); }); };
     refresh();
     const timer = window.setInterval(refresh, 60000);
     window.addEventListener('focus', refresh);
@@ -77,7 +78,7 @@ export default function App() {
     finally { setBusy(false); }
   }
   return <>
-    <Dashboard profile={profile} onLogin={() => { void login(); }} onRequireLogin={() => setLoginOpen(true)} onRequireFarm={() => { setError(''); setFarmSetupOpen(true); }} loginDisabled={busy} onLogout={() => { void logout().catch(() => {}); }} loginFeedback={!loginOpen && <>
+    <Dashboard onWithdrawn={() => { authRevision.current++; loginAttempt.current++; setProfile({authenticated: false}); setPending(false); setFarmName(''); setError(''); setLoginOpen(false); setFarmSetupOpen(false); }} profile={profile} onLogin={() => { void login(); }} onRequireLogin={() => setLoginOpen(true)} onRequireFarm={() => { setError(''); setFarmSetupOpen(true); }} loginDisabled={busy} onLogout={() => { void logout().catch(() => {}); }} loginFeedback={!loginOpen && <>
       {error && <p className="auth-error" role="alert">{error}</p>}
     </>} />
     <dialog ref={dialogRef} className="auth-dialog" aria-label={needsFarmName ? '농장 이름 설정' : '로그인 안내'} onCancel={event => {

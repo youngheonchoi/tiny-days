@@ -8,7 +8,7 @@ import java.util.UUID;
 @Table(name="gm_farm_animal")
 public class FarmAnimal {
     @Id @Column(name="farm_animal_id") private UUID id;
-    @Column(name="farm_id",nullable=false) private UUID farmId;
+    @Column(name="farm_id") private UUID farmId;
     @Column(name="animal_id",nullable=false) private UUID animalId;
     @Column(name="custom_name",length=20) private String customName;
     // Retained only for compatibility with already-applied database migrations.
@@ -56,5 +56,5 @@ public class FarmAnimal {
     }
     public void feed() { fullness=100; }
     public void heal() { health=100; }
-    public void evolve(UUID id) { animalId=id; }
+    public void evolve(UUID id) { animalId=id; intimacy=0; }
 }

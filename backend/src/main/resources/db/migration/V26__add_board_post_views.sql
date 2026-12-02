@@ -1,0 +1,1 @@
+ALTER TABLE gm_board_post ADD COLUMN views BIGINT NOT NULL DEFAULT 0 CHECK (views >= 0);

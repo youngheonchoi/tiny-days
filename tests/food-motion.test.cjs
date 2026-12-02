@@ -28,3 +28,18 @@ test('food approach uses walking speed, stops on contact and clamps targets afte
   assert.equal(approachFood(state, -50, 5000, 50), true); assert.equal(state.x, 0);
   assert.equal(approachFood(state, 100, 5000, 50), true); assert.equal(state.x, 50);
 });
+
+test('built-in food lands after 600ms and expires 30 seconds after creation', async () => {
+  const { createFoodDrop, activeFoodDrops, assignFood } = await import('../src/game/food-motion.ts');
+  const drop = createFoodDrop('dot', 0.25, 0.4, 1000);
+  assert.equal(drop.position, 0.25); assert.equal(drop.startY, 0.4);
+  assert.equal(drop.landedAt, 1600); assert.equal(drop.expiresAt, 31000);
+  assert.deepEqual(activeFoodDrops([drop], 30999), [drop]);
+  assert.deepEqual(activeFoodDrops([drop], 31000), []);
+  assert.deepEqual(activeFoodDrops([drop], 120000), []);
+  const hungry = [{ id: 'hungry', x: 25, fullness: 99 }];
+  const candidates = now => activeFoodDrops([drop], now).map(d => ({ id: d.id, x: d.position * 100, landed: now >= d.landedAt }));
+  assert.deepEqual(assignFood(hungry, candidates(1599)), {});
+  assert.deepEqual(assignFood(hungry, candidates(1600)), { hungry: 'dot' });
+  assert.deepEqual(assignFood(hungry, candidates(31000), { hungry: 'dot' }), {});
+});

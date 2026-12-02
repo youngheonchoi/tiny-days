@@ -7,6 +7,12 @@ import org.junit.jupiter.params.provider.EnumSource;
 import static org.assertj.core.api.Assertions.*;
 
 class FarmPointsTests {
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(FarmGrade.class)
+    void animalCapacityStartsAtThreeAndIncreasesByThree(FarmGrade grade) {
+        assertThat(grade.getAnimalCapacity()).isEqualTo((grade.ordinal()+1)*3);
+    }
+
     @ParameterizedTest
     @EnumSource(FarmGrade.class)
     void promotesAtEachThreshold(FarmGrade grade) {

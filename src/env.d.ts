@@ -5,6 +5,7 @@ interface Window {
     setDashboardOpacity(value: number): void;
     authRequest(operation: string, payload?: Record<string, string>): Promise<{ ok: boolean; data?: unknown; status?: number; message?: string }>;
     getFarmName(): Promise<string>;
+    getFarmProfile(): Promise<import('./api/auth').Profile>;
     onAnimalsChanged(callback: () => void): () => void;
     quitApp(): Promise<void>;
     beginFarmAdjust(mode: 'move' | 'left' | 'right'): Promise<boolean>;

@@ -10,6 +10,8 @@ public class ClientShelterIntakeController {
     public ClientShelterIntakeController(ShelterIntakeService service) { this.service=service; }
     public record Release(UUID id,String reason) {}
     @GetMapping public List<ShelterIntakeService.Entry> list(@RequestParam(defaultValue="0") int page) { return service.list(false,page); }
+    @GetMapping("/state") public ShelterIntakeService.ClientState state(Authentication authentication) { return service.state((UUID)authentication.getPrincipal()); }
+    @PostMapping("/{id}/adopt") public ShelterIntakeService.ClientState adopt(Authentication authentication,@PathVariable UUID id) { return service.adopt((UUID)authentication.getPrincipal(),id); }
     @PostMapping public Map<String,String> release(Authentication authentication,@RequestBody Release request) {
         if(request.id()==null) throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST);
         service.release((UUID)authentication.getPrincipal(),request.id(),request.reason());
