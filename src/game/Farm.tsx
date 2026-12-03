@@ -6,6 +6,7 @@ import { auth } from '../api/auth';
 import FarmFloor from './FarmFloor';
 import FarmDecorations from './FarmDecorations';
 import FarmAnimals from './FarmAnimals';
+import FarmGifts from './FarmGifts';
 import type { FloorTile } from './FarmFloor';
 
 type AdjustMode = 'move' | 'left' | 'right';
@@ -131,6 +132,7 @@ export default function Farm() {
     {floor?.imageDataUrl && <FarmFloor tile={floor} />}
     <FarmDecorations controlHost={decorationControl} disabled={adjusting} floorHeight={floor?.imageDataUrl ? floor.frameHeight || 0 : 0} />
     <FarmAnimals controlHost={feedControl} floorHeight={floor?.imageDataUrl ? floor.frameHeight || 0 : 0} />
+    <FarmGifts floorHeight={floor?.imageDataUrl ? floor.frameHeight || 0 : 0} />
     <aside className="farm-menu" aria-label="농장 메뉴" data-farm-control
       onPointerEnter={enableControl} onPointerLeave={leaveControl} onFocusCapture={enableControl}>
       <div className="farm-menu-slot" ref={setFeedControl} />

@@ -9,6 +9,17 @@ const safeStorage = {isAsyncEncryptionAvailable:async()=>true, encryptStringAsyn
 const token = 'a'.repeat(43);
 const attemptId = '11111111-1111-4111-8111-111111111111';
 const result = (value,status=200)=>new Response(status===204?null:JSON.stringify(value),{status});
+
+test('gift bridge posts visits and validates collection IDs',async()=>{
+ const directory=fs.mkdtempSync(path.join(os.tmpdir(),'tiny-days-gifts-'));
+ try {
+  const calls=[];
+  const auth=await createClientAuth({directory,safeStorage,openExternal:async()=>{},request:async(url,options)=>{calls.push({path:new URL(url).pathname,method:options.method});return result({collected:true});}});
+  await auth.handle('gift-visit');await auth.handle('gift-collect',{id:attemptId});
+  assert.deepEqual(calls,[{path:'/api/client/farm/gifts/visit',method:'POST'},{path:'/api/client/farm/gifts/'+attemptId+'/collect',method:'POST'}]);
+  await assert.rejects(auth.handle('gift-collect',{id:'../me'})); assert.equal(calls.length,2);
+ } finally { fs.rmSync(directory,{recursive:true,force:true}); }
+});
 test('native login keeps proof/token out of renderer results and restores encrypted sessions',async()=>{
  const directory=fs.mkdtempSync(path.join(os.tmpdir(),'tiny-days-auth-'));
  const opened=[];let challenge,profile={authenticated:true,nickname:'농장주',farmName:null},revoked=false;

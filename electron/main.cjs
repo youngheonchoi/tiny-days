@@ -146,7 +146,7 @@ else {
     });
     tray = createSystemTray({ openDashboard, openFarm, hideFarm, quit: () => app.quit() });
     ipcMain.handle('auth:request', async (event, operation, payload) => {
-      if (!trusted(event, dashboard) && !(['floor','tiles','decorations','decoration-image','place-decoration','move-decoration','remove-decoration','owned-animals','owned-animal-image','animal-care','care-item-image','care-shop','buy-care-item'].includes(operation) && trusted(event, farm))) return { ok: false, message: '허용되지 않은 요청입니다.' };
+      if (!trusted(event, dashboard) && !(['gift-visit','gift-collect','floor','tiles','decorations','decoration-image','place-decoration','move-decoration','remove-decoration','owned-animals','owned-animal-image','animal-care','care-item-image','care-shop','buy-care-item'].includes(operation) && trusted(event, farm))) return { ok: false, message: '허용되지 않은 요청입니다.' };
       try {
         const data = await clientAuth.handle(operation, payload || {});
         if (['animal-care','buy-care-item'].includes(operation)) {

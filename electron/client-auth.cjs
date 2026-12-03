@@ -47,6 +47,8 @@ async function createClientAuth({directory, safeStorage, openExternal, onProfile
     }
     if(operation==='board-posts'){if(!/^\d{1,6}$/.test(payload.page || '0'))throw new Error('페이지를 확인해주세요.');if(payload.category&&!['NOTICE','EVENT','UPDATE','GENERAL'].includes(payload.category))throw new Error('게시판 종류를 확인해주세요.');return api('posts?page='+(payload.page || '0')+(payload.category?'&category='+payload.category:''));}
     if(operation==='board-post'){if(typeof payload.id!=='string'||!/^[a-f0-9-]{36}$/i.test(payload.id))throw new Error('게시물을 확인해주세요.');return api('posts/'+payload.id);}
+    if(operation==='gift-visit')return api('farm/gifts/visit',{},true);
+    if(operation==='gift-collect'){if(typeof payload.id!=='string'||!/^[a-f0-9-]{36}$/i.test(payload.id))throw new Error('선물을 확인해주세요.');const value=await api('farm/gifts/'+payload.id+'/collect',{},true);await state().catch(()=>{});return value;}
     if(operation==='account-overview')return api('me/overview',undefined,true);
     if(operation==='state')return state();
     if(operation==='login') {

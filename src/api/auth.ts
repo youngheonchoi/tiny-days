@@ -1,5 +1,5 @@
 export type Profile = { authenticated: boolean; nickname?: string; farmName?: string | null; farmGrade?: string | null; farmGradeName?: string | null; animalCapacity?: number | null; points?: string | null; totalEarnedPoints?: string | null };
-export type AuthOperation = 'shelter-intake-state' | 'adopt-shelter-intake' | 'board-posts' | 'board-post' | 'withdraw-account' | 'account-overview' | 'release-animal' | 'shelter-intakes' | 'animal-collection' | 'collection-animal-image' | 'animal-care' | 'name-animal' | 'care-item-image' | 'care-shop' | 'buy-care-item' | 'state' | 'login' | 'poll' | 'cancel' | 'farm-name' | 'logout' | 'floor' | 'tiles' | 'equip-tile' | 'decorations' | 'decoration-image' | 'inventory-image' | 'place-decoration' | 'move-decoration' | 'remove-decoration' | 'shelter-animals' | 'shelter-animal-image' | 'adopt-animal' | 'owned-animals' | 'owned-animal-image';
+export type AuthOperation = 'gift-visit' | 'gift-collect' | 'shelter-intake-state' | 'adopt-shelter-intake' | 'board-posts' | 'board-post' | 'withdraw-account' | 'account-overview' | 'release-animal' | 'shelter-intakes' | 'animal-collection' | 'collection-animal-image' | 'animal-care' | 'name-animal' | 'care-item-image' | 'care-shop' | 'buy-care-item' | 'state' | 'login' | 'poll' | 'cancel' | 'farm-name' | 'logout' | 'floor' | 'tiles' | 'equip-tile' | 'decorations' | 'decoration-image' | 'inventory-image' | 'place-decoration' | 'move-decoration' | 'remove-decoration' | 'shelter-animals' | 'shelter-animal-image' | 'adopt-animal' | 'owned-animals' | 'owned-animal-image';
 export type PollResult = { pending: boolean; profile?: Profile };
 const base = ((import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api').replace(/\/$/, '') + '/client');
 let token = sessionStorage.getItem('tiny-days-session');
@@ -25,6 +25,8 @@ async function webAuth(operation: AuthOperation, payload: Record<string, string>
   }
   if (operation === 'board-posts') return request('/posts?page=' + encodeURIComponent(payload.page || '0') + (payload.category ? '&category=' + encodeURIComponent(payload.category) : ''));
   if (operation === 'board-post') return request('/posts/' + encodeURIComponent(payload.id));
+  if (operation === 'gift-visit') return request('/farm/gifts/visit', {}, true);
+  if (operation === 'gift-collect') return request('/farm/gifts/' + encodeURIComponent(payload.id) + '/collect', {}, true);
   if (operation === 'account-overview') return request('/me/overview', undefined, true);
   if (operation === 'state') { if (!token) return {authenticated: false}; const previous = token; try { const profile = await request('/me', undefined, true); return previous === token ? profile : {authenticated: false}; } catch (error) { if ((error as {status?: number}).status === 401) return {authenticated: false}; throw error; } }
   if (operation === 'login') {

@@ -9,7 +9,7 @@ public class ClientShelterIntakeController {
     private final ShelterIntakeService service;
     public ClientShelterIntakeController(ShelterIntakeService service) { this.service=service; }
     public record Release(UUID id,String reason) {}
-    @GetMapping public List<ShelterIntakeService.Entry> list(@RequestParam(defaultValue="0") int page) { return service.list(false,page); }
+    @GetMapping public List<ShelterIntakeService.Entry> list(Authentication authentication,@RequestParam(defaultValue="0") int page) { return service.list((UUID)authentication.getPrincipal(),page); }
     @GetMapping("/state") public ShelterIntakeService.ClientState state(Authentication authentication) { return service.state((UUID)authentication.getPrincipal()); }
     @PostMapping("/{id}/adopt") public ShelterIntakeService.ClientState adopt(Authentication authentication,@PathVariable UUID id) { return service.adopt((UUID)authentication.getPrincipal(),id); }
     @PostMapping public Map<String,String> release(Authentication authentication,@RequestBody Release request) {

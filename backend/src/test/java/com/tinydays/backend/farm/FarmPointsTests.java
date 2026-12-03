@@ -16,11 +16,11 @@ class FarmPointsTests {
     @ParameterizedTest
     @EnumSource(FarmGrade.class)
     void promotesAtEachThreshold(FarmGrade grade) {
-        long threshold = grade.getRequiredPoints();
-        assertThat(FarmGrade.forTotalPoints(threshold)).isEqualTo(grade);
-        assertThat(FarmGrade.forTotalPoints(threshold + 1)).isEqualTo(grade);
+        long threshold = grade.getRequiredExperience();
+        assertThat(FarmGrade.forExperience(threshold)).isEqualTo(grade);
+        assertThat(FarmGrade.forExperience(threshold + 1)).isEqualTo(grade);
         if (threshold > 0) {
-            assertThat(FarmGrade.forTotalPoints(threshold - 1)).isEqualTo(FarmGrade.values()[grade.ordinal() - 1]);
+            assertThat(FarmGrade.forExperience(threshold - 1)).isEqualTo(FarmGrade.values()[grade.ordinal() - 1]);
         }
     }
 
@@ -28,11 +28,16 @@ class FarmPointsTests {
     void spendingKeepsLifetimePointsAndGradeAndLaterEarningsAccumulate() {
         var farm = new Farm(UUID.randomUUID(), "테스트");
         farm.earnPoints(10_000);
+        assertThat(farm.getGrade()).isEqualTo(FarmGrade.SEED);
+        assertThat(farm.getExperiencePoints()).isZero();
+        farm.earnExperience(150_000);
         farm.spendPoints(10_000);
         assertThat(farm.getPoints()).isZero();
         assertThat(farm.getTotalEarnedPoints()).isEqualTo(10_000);
         assertThat(farm.getGrade()).isEqualTo(FarmGrade.TREE);
         farm.earnPoints(5_000);
+        assertThat(farm.getGrade()).isEqualTo(FarmGrade.TREE);
+        farm.earnExperience(150_000);
         assertThat(farm.getPoints()).isEqualTo(5_000);
         assertThat(farm.getTotalEarnedPoints()).isEqualTo(15_000);
         assertThat(farm.getGrade()).isEqualTo(FarmGrade.FOREST);
@@ -49,7 +54,7 @@ class FarmPointsTests {
         assertThatThrownBy(() -> farm.spendPoints(101)).isInstanceOf(IllegalArgumentException.class);
         assertThat(farm.getPoints()).isEqualTo(100);
         assertThat(farm.getTotalEarnedPoints()).isEqualTo(100);
-        assertThat(farm.getGrade()).isEqualTo(FarmGrade.SPROUT);
+        assertThat(farm.getGrade()).isEqualTo(FarmGrade.SEED);
     }
 
     @Test
@@ -60,6 +65,20 @@ class FarmPointsTests {
         assertThatThrownBy(() -> farm.earnPoints(1)).isInstanceOf(ArithmeticException.class);
         assertThat(farm.getPoints()).isZero();
         assertThat(farm.getTotalEarnedPoints()).isEqualTo(Long.MAX_VALUE);
+        assertThat(farm.getGrade()).isEqualTo(FarmGrade.SEED);
+    }
+
+    @Test void experienceIsIndependentOfCurrencyAndRejectsInvalidAndOverflowingChanges() {
+        var farm=new Farm(UUID.randomUUID(),"경험치");
+        farm.earnExperience(1_000);
+        assertThat(farm.getGrade()).isEqualTo(FarmGrade.SPROUT);
+        assertThat(farm.getPoints()).isZero();
+        assertThat(farm.getTotalEarnedPoints()).isZero();
+        assertThatThrownBy(()->farm.earnExperience(0)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(()->farm.earnExperience(-1)).isInstanceOf(IllegalArgumentException.class);
+        farm.earnExperience(Long.MAX_VALUE-1_000);
+        assertThatThrownBy(()->farm.earnExperience(1)).isInstanceOf(ArithmeticException.class);
+        assertThat(farm.getExperiencePoints()).isEqualTo(Long.MAX_VALUE);
         assertThat(farm.getGrade()).isEqualTo(FarmGrade.PARADISE);
     }
 }

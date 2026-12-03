@@ -6,20 +6,50 @@ import static org.assertj.core.api.Assertions.*;
 
 class AnimalCareStateTests {
     private FarmAnimal animal() { return new FarmAnimal(UUID.randomUUID(),UUID.randomUUID()); }
-    @Test void catchesUpHourlyPreservesRemainderAndHurtsOnFirstEmptyHour() {
-        var a=animal(); var start=a.getCheckedAt();
-        a.advance(start.plusSeconds(3599)); assertThat(a.getFullness()).isEqualTo(100);
-        a.advance(start.plusSeconds(10*3600+1800)); assertThat(a.getFullness()).isEqualTo(50); assertThat(a.getCheckedAt()).isEqualTo(start.plusSeconds(10*3600));
-        a.advance(start.plusSeconds(11*3600)); assertThat(a.getFullness()).isEqualTo(45);
-        a.advance(start.plusSeconds(20*3600)); assertThat(a.getFullness()).isZero(); assertThat(a.getHealth()).isEqualTo(90);
-        a.advance(start.plusSeconds(21*3600)); assertThat(a.getHealth()).isEqualTo(80);
-        a.advance(start.plusSeconds(1000000L*3600)); assertThat(a.getHealth()).isZero(); assertThat(a.getFullness()).isZero();
-        a.advance(start); assertThat(a.getHealth()).isZero();
+    private FarmAnimal at(java.time.Instant start) {
+        var a=animal();
+        org.springframework.test.util.ReflectionTestUtils.setField(a,"checkedAt",start);
+        org.springframework.test.util.ReflectionTestUtils.setField(a,"dailyCheckedAt",start);
+        return a;
     }
-    @Test void feedingDoesNotResetClockAndStopsStarvationWhileHealingDoesNotFeed() {
-        var a=animal(); var start=a.getCheckedAt(); a.advance(start.plusSeconds(20*3600));
-        a.feed(); a.advance(start.plusSeconds(21*3600)); assertThat(a.getFullness()).isEqualTo(95); assertThat(a.getHealth()).isEqualTo(90);
-        a.heal(); assertThat(a.getHealth()).isEqualTo(100); assertThat(a.getFullness()).isEqualTo(95);
+    @Test void fullnessKeepsHourlyRemainderButHealthOnlyChangesAtNineInKorea() {
+        var start=java.time.Instant.parse("2026-12-01T00:00:00Z"); var a=at(start);
+        a.advance(start.plusSeconds(3599)); assertThat(a.getFullness()).isEqualTo(100);
+        a.advance(start.plusSeconds(10*3600+1800)); assertThat(a.getFullness()).isEqualTo(50);
+        assertThat(a.getCheckedAt()).isEqualTo(start.plusSeconds(10*3600));
+        a.advance(start.plusSeconds(20*3600)); assertThat(a.getFullness()).isZero(); assertThat(a.getHealth()).isEqualTo(100);
+        a.advance(start.plusSeconds(86400-1)); assertThat(a.getHealth()).isEqualTo(100);
+        a.advance(start.plusSeconds(86400)); assertThat(a.getHealth()).isEqualTo(80);
+        a.advance(start.plusSeconds(86400)); assertThat(a.getHealth()).isEqualTo(80);
+        a.advance(start); assertThat(a.getHealth()).isEqualTo(80);
+    }
+    @Test void firstZeroHealthDayKeepsIntimacyAndLaterDaysLoseThreeEvenAfterFeeding() {
+        var start=java.time.Instant.parse("2026-12-01T00:00:00Z"); var a=at(start); a.pet(start,100);
+        a.advance(start.plusSeconds(5*86400)); assertThat(a.getHealth()).isZero(); assertThat(a.getIntimacy()).isEqualTo(100);
+        a.feed();
+        a.advance(start.plusSeconds(6*86400)); assertThat(a.getIntimacy()).isEqualTo(97);
+        a.heal(); a.feed();
+        a.advance(start.plusSeconds(6*86400+3600)); assertThat(a.getFullness()).isEqualTo(95);
+        a.feed(); a.advance(start.plusSeconds(6*86400+7200)); assertThat(a.getFullness()).isEqualTo(95);
+        a.advance(start.plusSeconds(7*86400)); assertThat(a.getHealth()).isEqualTo(80); assertThat(a.getIntimacy()).isEqualTo(97);
+    }
+    @Test void longOfflineCatchupMatchesDailyChecksAndClampsAtZero() {
+        var start=java.time.Instant.parse("2026-12-01T00:00:00Z"); var bulk=at(start); var daily=at(start);
+        bulk.pet(start,100); daily.pet(start,100);
+        bulk.advance(start.plusSeconds(39*86400));
+        for(int day=1;day<=39;day++) daily.advance(start.plusSeconds(day*86400L));
+        assertThat(bulk.getFullness()).isZero(); assertThat(bulk.getHealth()).isZero(); assertThat(bulk.getIntimacy()).isZero();
+        assertThat(daily.getIntimacy()).isEqualTo(bulk.getIntimacy());
+        assertThat(daily.getHealth()).isEqualTo(bulk.getHealth());
+        bulk.advance(start.plusSeconds(1000000L*3600)); assertThat(bulk.getIntimacy()).isZero();
+    }
+    @Test void feedingBeforeNinePreventsThatDaysHealthLossAndNineDoesNotRoundFullnessUp() {
+        var start=java.time.Instant.parse("2026-12-01T00:30:00Z"); var a=at(start);
+        a.advance(java.time.Instant.parse("2026-12-02T00:00:00Z"));
+        assertThat(a.getHealth()).isEqualTo(80);
+        a.advance(java.time.Instant.parse("2026-12-02T23:59:59Z")); a.feed();
+        a.advance(java.time.Instant.parse("2026-12-03T00:00:00Z")); assertThat(a.getHealth()).isEqualTo(80);
+        assertThat(a.getFullness()).isEqualTo(100);
     }
     @Test void petCooldownIsExactAndGainIsClamped() {
         var a=animal(); var now=a.getCheckedAt();

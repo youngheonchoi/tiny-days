@@ -15,6 +15,9 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 @Transactional
 public class AnimalCareService {
+    private static final long FEED_EXPERIENCE = 100;
+    private static final long PET_EXPERIENCE = 100;
+    private static final long HEAL_EXPERIENCE = 100;
     private final MemberRepository members;
     private final FarmRepository farms;
     private final FarmAnimalRepository owned;
@@ -104,21 +107,22 @@ public class AnimalCareService {
         switch(action) {
             case "feed" -> {
                 if(e.getFullness()==100) throw conflict("이미 배가 불러요.");
-                e.feed(); reward(farm,animal); message="먹이를 먹었어요. 포만감이 100%가 되었어요.";
+                e.feed(); reward(farm,animal); farm.earnExperience(FEED_EXPERIENCE); message="먹이를 먹었어요. 포만감이 100%가 되었어요.";
             }
             case "pet" -> {
                 // Higher-priority sickness/hunger bubbles hide the pet request.
                 // Ordinary petting must not consume that request's cooldown or grant rewards.
                 boolean requested=e.getHealth()==100&&e.getFullness()==100&&e.petReady(now);
                 int gain=requested?e.pet(now,toyGain(e.getToyItemId())):0;
-                if(gain>0) { reward(farm,animal); message="쓰다듬었어요. 친밀도 +"+gain+"%!"; }
-                else if(!requested) message="쓰다듬었어요. 하트 말풍선이 있을 때 친밀도와 포인트를 받아요.";
-                else message="쓰다듬었어요. 친밀도가 이미 가득 찼어요.";
+                if(requested) { reward(farm,animal); farm.earnExperience(PET_EXPERIENCE); }
+                if(gain>0) message="쓰다듬었어요. 친밀도 +"+gain+"%!";
+                else if(!requested) message="쓰다듬었어요. 하트 말풍선이 있을 때 돌봄 보상을 받아요.";
+                else message="쓰다듬었어요. 친밀도는 가득 찼지만 포인트와 경험치를 받았어요.";
             }
             case "heal" -> {
                 if(e.getHealth()==100) throw conflict("이미 건강해요.");
                 if(farm.getPoints()<100) throw conflict("치료에 필요한 100포인트가 부족해요.");
-                farm.spendPoints(100); e.heal(); message="치료를 마쳤어요. 건강이 100%가 되었어요.";
+                farm.spendPoints(100); e.heal(); farm.earnExperience(HEAL_EXPERIENCE); message="치료를 마쳤어요. 건강이 100%가 되었어요.";
             }
             case "toy" -> {
                 if(itemId!=null) {

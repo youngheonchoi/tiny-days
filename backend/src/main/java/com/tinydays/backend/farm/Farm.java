@@ -13,6 +13,7 @@ public class Farm {
  @Column(nullable=false,length=16) private FarmGrade grade=FarmGrade.SEED;
  @Column(nullable=false) private long points;
  @Column(name="total_earned_points",nullable=false) private long totalEarnedPoints;
+ @Column(name="experience_points",nullable=false) private long experiencePoints;
  @Version @Column(nullable=false) private long version;
  @Column(name="equipped_map_asset_id") private UUID equippedMapAssetId;
  @Column(name="reg_dtm",nullable=false) private Instant createdAt;
@@ -22,6 +23,7 @@ public class Farm {
  public FarmGrade getGrade(){return grade;}
  public long getPoints(){return points;}
  public long getTotalEarnedPoints(){return totalEarnedPoints;}
+ public long getExperiencePoints(){return experiencePoints;}
  public long getVersion(){return version;}
  public UUID getId(){return id;}
  public UUID getEquippedMapAssetId(){return equippedMapAssetId;}
@@ -37,8 +39,14 @@ public class Farm {
   if(amount<=0)throw new IllegalArgumentException("획득 포인트는 양수여야 합니다.");
   long nextPoints=Math.addExact(points,amount);
   long nextTotal=Math.addExact(totalEarnedPoints,amount);
-  var nextGrade=FarmGrade.forTotalPoints(nextTotal);
   points=nextPoints;totalEarnedPoints=nextTotal;
+ }
+
+ public void earnExperience(long amount){
+  if(amount<=0)throw new IllegalArgumentException("획득 경험치는 양수여야 합니다.");
+  long nextExperience=Math.addExact(experiencePoints,amount);
+  var nextGrade=FarmGrade.forExperience(nextExperience);
+  experiencePoints=nextExperience;
   if(nextGrade.ordinal()>grade.ordinal())grade=nextGrade;
  }
 

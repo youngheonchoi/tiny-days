@@ -16,6 +16,7 @@ function Summary({ animals, loading = false, error = '' }: { animals: CareAnimal
     { key: 'GROW' as const, label: '성장 가능한 동물', count: animals.filter(a => a.canGrow).length },
   ];
   return <section className="dashboard-animal-summary" aria-label="동물 상태 요약" aria-busy={loading}>
+    <h2 className="dashboard-summary-title">알림</h2>
     <dl>{stats.map(stat => <div key={stat.key} title={stat.label}>
       <dt><span className="sr-only">{stat.label}</span><svg viewBox={bubbles[stat.key].viewBox} aria-hidden="true"><image href={bubbles[stat.key].image} width={bubbles[stat.key].width} height={bubbles[stat.key].height} /></svg></dt>
       <dd>{loading ? '…' : error ? '—' : stat.count}</dd>

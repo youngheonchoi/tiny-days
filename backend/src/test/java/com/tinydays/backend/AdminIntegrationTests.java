@@ -57,6 +57,7 @@ class AdminIntegrationTests {
     @Autowired ClientSessionRepository clientSessions;
     @Autowired MemberSocialRepository socials;
     @Autowired FarmRepository farms;
+    @Autowired com.tinydays.backend.farm.FarmGiftService gifts;
     @Autowired FarmInventoryRepository tileInventory;
     @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
     @Autowired DecorationService decorations;
@@ -455,9 +456,9 @@ class AdminIntegrationTests {
     @Test void animalsEntrustedAfterTheResetWaitForTheNextCycle() {
         var f=careFixture();
         intakeService.release(f.member(),f.owned(),"새로 맡긴 동물");
-        assertThat(intakeService.list(false,0)).isEmpty();
-        assertThat(intakeService.list(true,0)).hasSize(1);
-        assertThat(intakeService.list(true,0).getFirst().published()).isFalse();
+        assertThat(intakeService.list(f.member(),0)).isEmpty();
+        assertThat(intakeService.adminList(0)).hasSize(1);
+        assertThat(intakeService.adminList(0).getFirst().published()).isFalse();
     }
     @Test void shelterIntakesSelectThreeAndRemainStableUntilNextCycle() {
         var f=careFixture();
@@ -468,19 +469,101 @@ class AdminIntegrationTests {
         }
         jdbc.update("update gm_shelter_intake set reg_dtm=?",Instant.now().minusSeconds(86400));
         jdbc.update("update gm_shelter_intake set published=true");
-        var first=intake.list(false,0);
+        var first=intake.list(f.member(),0);
         assertThat(first).hasSize(3);
         assertThat(first.stream().map(ShelterIntakeService.Entry::intakeId).distinct()).hasSize(3);
-        assertThat(intake.list(false,0)).isEqualTo(first);
+        assertThat(intake.list(f.member(),0)).isEqualTo(first);
         var extra=ownedAnimals.saveAndFlush(new FarmAnimal(f.farm(),f.animal()));
         intake.release(f.member(),extra.getId(),"다음 주기 후보");
-        assertThat(intake.list(false,0)).isEqualTo(first);
+        assertThat(intake.list(f.member(),0)).isEqualTo(first);
         var hidden=first.getFirst();
         intake.moderate(hidden.intakeId(),hidden.reason(),false,hidden.version());
-        assertThat(intake.list(false,0)).hasSize(2);
-        assertThat(intake.list(true,0)).hasSize(6);
+        assertThat(intake.list(f.member(),0)).hasSize(2);
+        assertThat(intake.adminList(0)).hasSize(6);
     }
     @Autowired ShelterIntakeService intakeService;
+    @Autowired DailyShelterVisitorService dailyVisitors;
+    @Test void concurrentFirstReadsKeepOneSelectionPerMember() throws Exception {
+        var f=careFixture();
+        for(int n=0;n<5;n++) {
+            createAnimal("concurrent_visitor_"+n);
+            var a=ownedAnimals.saveAndFlush(new FarmAnimal(f.farm(),f.animal()));
+            intakeService.release(f.member(),a.getId(),"동시 조회 후보");
+        }
+        jdbc.update("update gm_shelter_intake set published=true,reg_dtm=?",Instant.now().minusSeconds(86400));
+        UUID member=clientAccounts.googleLogin(googleUser("concurrent-selections","concurrent-selections@example.com",true));
+        var start=new java.util.concurrent.CountDownLatch(1);
+        try(var pool=java.util.concurrent.Executors.newFixedThreadPool(4)) {
+            var tasks=new ArrayList<java.util.concurrent.Future<List<Object>>>();
+            for(int n=0;n<4;n++) tasks.add(pool.submit(()->{start.await();return List.of(shelter.list(member),intakeService.state(member));}));
+            start.countDown();
+            var first=tasks.getFirst().get(20,java.util.concurrent.TimeUnit.SECONDS);
+            for(var task:tasks) assertThat(task.get(20,java.util.concurrent.TimeUnit.SECONDS)).isEqualTo(first);
+        }
+        for(String table:List.of("gm_shelter_daily_visitor","gm_shelter_daily_intake"))
+            assertThat(jdbc.queryForObject("select count(*) from "+table+" where member_id=?",Integer.class,member)).isEqualTo(3);
+    }
+    @Test void expiredSessionsCannotCreatePersonalShelterSelectionsOrWithdraw() throws Exception {
+        UUID member=clientAccounts.googleLogin(googleUser("expired-selections","expired-selections@example.com",true));
+        String token=clientAccounts.issueSession(member);
+        jdbc.update("update mb_member_session set expires_dtm=? where member_id=?",Instant.now().minusSeconds(1),member);
+        for(String path:List.of("/api/client/shelter/animals","/api/client/shelter/intakes","/api/client/shelter/intakes/state"))
+            mvc.perform(get(path).header("Authorization","Bearer "+token)).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/client/me/withdraw").header("Authorization","Bearer "+token).contentType("application/json").content("{\"confirmation\":\"회원탈퇴\"}"))
+            .andExpect(status().isUnauthorized());
+        assertThat(members.existsById(member)).isTrue();
+        for(String table:List.of("gm_shelter_visitor_day","gm_shelter_intake_day"))
+            assertThat(jdbc.queryForObject("select count(*) from "+table+" where member_id=?",Integer.class,member)).isZero();
+    }
+    @Test void dailyVisitorsAreSelectedIndependentlyAndRefreshForTheNextDate() {
+        var f=careFixture();
+        var first=shelter.list(f.member());
+        for(int n=0;n<4;n++) createAnimal("personal_visitor_"+n);
+        UUID other=clientAccounts.googleLogin(googleUser("personal-visitors","personal-visitors@example.com",true));
+        var second=shelter.list(other); // Personal selections also work before creating a farm.
+        assertThat(first).hasSize(1);
+        assertThat(second).hasSize(3).anyMatch(v->!v.id().equals(first.getFirst().id()));
+        assertThat(shelter.list(f.member())).isEqualTo(first);
+        assertThat(shelter.list(other)).isEqualTo(second);
+        UUID otherOnly=second.stream().map(AnimalShelterService.Visitor::id).filter(id->!id.equals(f.animal())).findFirst().orElseThrow();
+        assertThatThrownBy(()->shelter.adopt(f.member(),otherOnly)).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        var today=intakeService.state(f.member()).visitDate();
+        assertThat(dailyVisitors.visitors(f.member(),today.plusDays(1))).hasSize(3);
+        assertThat(shelter.list(f.member())).isEqualTo(first);
+    }
+    @Test void emptyVisitorSelectionStaysEmptyUntilNextCycle() {
+        UUID member=clientAccounts.googleLogin(googleUser("empty-visitors","empty-visitors@example.com",true));
+        var date=intakeService.state(member).visitDate();
+        assertThat(dailyVisitors.visitors(member,date)).isEmpty();
+        createAnimal("later_visitor");
+        assertThat(dailyVisitors.visitors(member,date)).isEmpty();
+        assertThat(dailyVisitors.visitors(member,date.plusDays(1))).hasSize(1);
+    }
+    @Test void intakeSelectionsBelongToEachMemberAndBothClientEndpointsAgree() throws Exception {
+        var f=careFixture();
+        intakeService.release(f.member(),f.owned(),"첫 번째 동물");
+        jdbc.update("update gm_shelter_intake set published=true,reg_dtm=?",Instant.now().minusSeconds(86400));
+        var first=intakeService.state(f.member());
+        for(int n=0;n<4;n++) {
+            var a=ownedAnimals.saveAndFlush(new FarmAnimal(f.farm(),f.animal()));
+            intakeService.release(f.member(),a.getId(),"추가 동물 "+n);
+        }
+        jdbc.update("update gm_shelter_intake set published=true,reg_dtm=?",Instant.now().minusSeconds(86400));
+        UUID other=clientAccounts.googleLogin(googleUser("personal-intakes","personal-intakes@example.com",true));
+        var second=intakeService.state(other);
+        assertThat(first.entries()).hasSize(1);
+        assertThat(second.entries()).hasSize(3);
+        assertThat(second.canAdopt()).isFalse();
+        assertThat(intakeService.state(f.member())).isEqualTo(first);
+        assertThat(intakeService.list(other,0)).isEqualTo(second.entries());
+        UUID otherOnly=second.entries().stream().map(ShelterIntakeService.Entry::intakeId)
+            .filter(id->!id.equals(first.entries().getFirst().intakeId())).findFirst().orElseThrow();
+        assertThatThrownBy(()->intakeService.adopt(f.member(),otherOnly)).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        mvc.perform(get("/api/client/shelter/intakes").header("Authorization","Bearer "+f.token()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+            .andExpect(jsonPath("$[0].intakeId").value(first.entries().getFirst().intakeId().toString()));
+        assertThat(intakeService.adminList(0)).hasSize(5);
+    }
     @Test void releasingAnimalRequiresOwnershipAndReasonAndSupportsModeration() throws Exception {
         var f=careFixture();
         String route="/api/client/shelter/intakes";
@@ -736,6 +819,7 @@ class AdminIntegrationTests {
         var member = members.saveAndFlush(new Member(" Player@Example.com ", "쿼카집사"));
         var farm = new Farm(member.getId(), "원래농장");
         farm.earnPoints(5_000);
+        farm.earnExperience(150_000);
         farm = farms.saveAndFlush(farm);
         mvc.perform(get("/admin/members").param("keyword", "쿼카").with(user(LOGIN).roles("ADMIN")))
             .andExpect(status().isOk()).andExpect(content().string(containsString("player@example.com")));
@@ -989,6 +1073,7 @@ class AdminIntegrationTests {
         var farm = farms.findByMemberId(memberId).orElseThrow();
         var staleFarm = farms.findByMemberId(memberId).orElseThrow();
         farm.earnPoints(10_000);
+        farm.earnExperience(150_000);
         farms.saveAndFlush(farm);
         staleFarm.earnPoints(100);
         assertThatThrownBy(() -> farms.saveAndFlush(staleFarm))
@@ -1158,11 +1243,11 @@ class AdminIntegrationTests {
         assertThat(care.list(f.member()).getFirst().fullness()).isEqualTo(50);
         jdbc.update("update gm_farm_animal set state_check_dtm=? where farm_animal_id=?",Instant.now().minusSeconds(3605),f.owned());
         assertThat(care.list(f.member()).getFirst().bubble()).isEqualTo("HUNGER");
-        jdbc.update("update gm_farm_animal set fullness=5,state_check_dtm=? where farm_animal_id=?",Instant.now().minusSeconds(3605),f.owned());
+        jdbc.update("update gm_farm_animal set fullness=0,state_check_dtm=?,daily_state_check_dtm=? where farm_animal_id=?",Instant.now().minusSeconds(86401),Instant.now().truncatedTo(java.time.temporal.ChronoUnit.DAYS).minusSeconds(1),f.owned());
         careClock.tick(); var state=care.list(f.member()).getFirst();
-        assertThat(state.health()).isEqualTo(90); assertThat(state.bubble()).isEqualTo("HEALTH");
+        assertThat(state.health()).isEqualTo(80); assertThat(state.bubble()).isEqualTo("HEALTH");
         mvc.perform(get("/api/client/farm/animals").header("Authorization","Bearer "+f.token()))
-            .andExpect(status().isOk()).andExpect(jsonPath("$[0].health").value(90)).andExpect(jsonPath("$[0].bubble").value("HEALTH"));
+            .andExpect(status().isOk()).andExpect(jsonPath("$[0].health").value(80)).andExpect(jsonPath("$[0].bubble").value("HEALTH"));
     }
     @Test void shopSupportsDecorationFloorAndToyPricesAndAdminUpdates() throws Exception {
         var f=careFixture();
@@ -1283,14 +1368,139 @@ class AdminIntegrationTests {
         assertThat(fed.fullness()).isEqualTo(100);
         assertThat(fed.bubble()).isEqualTo("PET");
     }
+    @Test void careExperienceIsIndependentOfPointsAndFullIntimacyStillEarnsHourlyExperience() throws Exception {
+        var f=careFixture();
+        jdbc.update("update gm_animal set care_points=0 where animal_id=?",f.animal());
+        jdbc.update("update gm_farm_animal set fullness=95 where farm_animal_id=?",f.owned());
+        care.act(f.member(),f.owned(),"feed",null);
+        assertThat(farms.findById(f.farm()).orElseThrow().getExperiencePoints()).isEqualTo(100);
+        assertThatThrownBy(()->care.act(f.member(),f.owned(),"feed",null)).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        jdbc.update("update gm_farm_animal set intimacy=100 where farm_animal_id=?",f.owned());
+        var first=care.act(f.member(),f.owned(),"pet",null);
+        assertThat(first.points()).isEqualTo("0");
+        assertThat(first.animals().getFirst().intimacy()).isEqualTo(100);
+        assertThat(first.animals().getFirst().bubble()).isNull();
+        var farm=farms.findById(f.farm()).orElseThrow();
+        assertThat(farm.getExperiencePoints()).isEqualTo(200);
+        assertThat(farm.getGrade()).isEqualTo(FarmGrade.SEED);
+        care.act(f.member(),f.owned(),"pet",null);
+        assertThat(farms.findById(f.farm()).orElseThrow().getExperiencePoints()).isEqualTo(200);
+        jdbc.update("update gm_farm_animal set last_pet_dtm=? where farm_animal_id=?",Instant.now().minusSeconds(3601),f.owned());
+        care.act(f.member(),f.owned(),"pet",null);
+        assertThat(farms.findById(f.farm()).orElseThrow().getExperiencePoints()).isEqualTo(300);
+        jdbc.update("update gm_farm_animal set health=90,last_pet_dtm=null where farm_animal_id=?",f.owned());
+        care.act(f.member(),f.owned(),"pet",null);
+        assertThat(farms.findById(f.farm()).orElseThrow().getExperiencePoints()).isEqualTo(300);
+        jdbc.update("update gm_farm set points=1000000,total_earned_points=1000000 where farm_id=?",f.farm());
+        mvc.perform(get("/api/client/me/overview").header("Authorization","Bearer "+f.token()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.experiencePoints").value("300"))
+            .andExpect(jsonPath("$.remainingExperience").value("700"))
+            .andExpect(jsonPath("$.nextGradeExperience").value("1000"))
+            .andExpect(jsonPath("$.gradeProgress").value(30));
+        UUID other=clientAccounts.googleLogin(googleUser("experience-other","experience-other@example.com",true));
+        clientAccounts.createFarm(other,Map.of("name","경험치격리"));
+        assertThatThrownBy(()->care.act(other,f.owned(),"feed",null)).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        assertThat(farms.findByMemberId(other).orElseThrow().getExperiencePoints()).isZero();
+        assertThat(farms.findById(f.farm()).orElseThrow().getExperiencePoints()).isEqualTo(300);
+    }
+    @Test void careExperienceAndStateRollBackTogetherOnOverflow() {
+        var f=careFixture();
+        jdbc.update("update gm_farm set experience_points=? where farm_id=?",Long.MAX_VALUE,f.farm());
+        jdbc.update("update gm_farm_animal set fullness=95 where farm_animal_id=?",f.owned());
+        assertThatThrownBy(()->care.act(f.member(),f.owned(),"feed",null)).isInstanceOf(ArithmeticException.class);
+        assertThat(farms.findById(f.farm()).orElseThrow().getPoints()).isZero();
+        assertThat(farms.findById(f.farm()).orElseThrow().getExperiencePoints()).isEqualTo(Long.MAX_VALUE);
+        assertThat(ownedAnimals.findById(f.owned()).orElseThrow().getFullness()).isEqualTo(95);
+    }
     @Test void hospitalChargesOnlyForSuccessfulTreatmentAndDoesNotReduceEarnedPoints() {
         var f=careFixture();
         assertThatThrownBy(()->care.act(f.member(),f.owned(),"heal",null)).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
         jdbc.update("update gm_farm_animal set health=50 where farm_animal_id=?",f.owned());
         assertThatThrownBy(()->care.act(f.member(),f.owned(),"heal",null)).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
         jdbc.update("update gm_farm set points=150,total_earned_points=150 where farm_id=?",f.farm());
+        assertThat(farms.findById(f.farm()).orElseThrow().getExperiencePoints()).isZero();
         var healed=care.act(f.member(),f.owned(),"heal",null); assertThat(healed.points()).isEqualTo("50"); assertThat(healed.animals().getFirst().health()).isEqualTo(100);
         assertThat(farms.findById(f.farm()).orElseThrow().getTotalEarnedPoints()).isEqualTo(150);
+        assertThat(farms.findById(f.farm()).orElseThrow().getExperiencePoints()).isEqualTo(100);
+        assertThatThrownBy(()->care.act(f.member(),f.owned(),"heal",null)).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        assertThat(farms.findById(f.farm()).orElseThrow().getExperiencePoints()).isEqualTo(100);
+    }
+    private com.tinydays.backend.farm.FarmGiftService.State readyGift(CareFixture f) {
+        gifts.visit(f.member());
+        jdbc.update("update gm_farm_gift set active_seconds=1799,last_visit_dtm=? where farm_id=?",Instant.now().minusSeconds(2),f.farm());
+        return gifts.visit(f.member());
+    }
+    @Test void giftsAreServerTimedLimitedIdempotentAndDoNotGrantExperience() throws Exception {
+        var f=careFixture();
+        mvc.perform(post("/api/client/farm/gifts/visit")).andExpect(status().isUnauthorized());
+        assertThat(gifts.visit(f.member()).giftId()).isNull();
+        jdbc.update("update gm_farm_gift set last_visit_dtm=? where farm_id=?",Instant.now().minusSeconds(86400),f.farm());
+        assertThat(gifts.visit(f.member()).giftId()).isNull();
+        assertThat(jdbc.queryForObject("select active_seconds from gm_farm_gift where farm_id=?",Integer.class,f.farm())).isZero();
+        UUID stranger=clientAccounts.googleLogin(googleUser("gift-other","gift-other@example.com",true));
+        assertThatThrownBy(()->gifts.visit(stranger)).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        clientAccounts.createFarm(stranger,Map.of("name","선물다른농장")); gifts.visit(stranger);
+        UUID first=null;
+        for(int i=0;i<5;i++) {
+            var gift=readyGift(f); assertThat(gift.giftId()).isNotNull(); assertThat(gift.position()).isBetween(0.15,0.85);
+            assertThat(gifts.visit(f.member()).giftId()).isEqualTo(gift.giftId());
+            if(first==null) first=gift.giftId();
+            assertThatThrownBy(()->gifts.collect(stranger,gift.giftId())).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+            mvc.perform(post("/api/client/farm/gifts/"+gift.giftId()+"/collect").header("Authorization","Bearer "+f.token()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.collected").value(true)).andExpect(jsonPath("$.points").value(Integer.toString((i+1)*50)));
+            assertThat(gifts.collect(f.member(),gift.giftId()).collected()).isFalse();
+        }
+        var exhausted=readyGift(f); assertThat(exhausted.giftId()).isNull(); assertThat(exhausted.remaining()).isZero();
+        var farm=farms.findById(f.farm()).orElseThrow();
+        assertThat(farm.getPoints()).isEqualTo(250); assertThat(farm.getTotalEarnedPoints()).isEqualTo(250);
+        assertThat(farm.getExperiencePoints()).isZero(); assertThat(farm.getGrade()).isEqualTo(FarmGrade.SEED);
+        assertThat(farms.findByMemberId(stranger).orElseThrow().getPoints()).isZero();
+        UUID old=first;
+        assertThatThrownBy(()->gifts.collect(f.member(),old)).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        jdbc.update("update gm_farm_gift set cycle_date=? where farm_id=?",java.time.LocalDate.now(java.time.ZoneOffset.UTC).minusDays(1),f.farm());
+        assertThat(gifts.visit(f.member()).remaining()).isEqualTo(5);
+        var next=readyGift(f);
+        jdbc.update("update gm_farm_gift set cycle_date=? where farm_id=?",java.time.LocalDate.now(java.time.ZoneOffset.UTC).minusDays(1),f.farm());
+        assertThat(gifts.visit(f.member()).giftId()).isEqualTo(next.giftId());
+        assertThat(gifts.collect(f.member(),next.giftId()).remaining()).isEqualTo(4);
+    }
+    @Test void expiredGiftsDoNotUseTheDailyLimitAndKeepThirtyMinuteSpawnCadence() {
+        var f=careFixture(); var first=readyGift(f);
+        assertThat(first.expiresAt()).isAfter(first.serverTime().plusSeconds(299)).isBeforeOrEqualTo(first.serverTime().plusSeconds(300));
+        // Time while a gift is waiting also counts toward the next appearance.
+        for(int i=0;i<10;i++) {
+            jdbc.update("update gm_farm_gift set last_visit_dtm=? where farm_id=?",Instant.now().minusSeconds(31),f.farm());
+            assertThat(gifts.visit(f.member()).giftId()).isEqualTo(first.giftId());
+        }
+        jdbc.update("update gm_farm_gift set pending_expires_dtm=? where farm_id=?",Instant.now().minusSeconds(1),f.farm());
+        assertThatThrownBy(()->gifts.collect(f.member(),first.giftId())).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        var expired=gifts.visit(f.member()); assertThat(expired.giftId()).isNull(); assertThat(expired.remaining()).isEqualTo(5);
+        assertThat(jdbc.queryForObject("select active_seconds from gm_farm_gift where farm_id=?",Integer.class,f.farm())).isGreaterThanOrEqualTo(300);
+        jdbc.update("update gm_farm_gift set active_seconds=1799,last_visit_dtm=? where farm_id=?",Instant.now(),f.farm());
+        assertThat(gifts.visit(f.member()).giftId()).isNull();
+        jdbc.update("update gm_farm_gift set last_visit_dtm=? where farm_id=?",Instant.now().minusSeconds(2),f.farm());
+        var second=gifts.visit(f.member()); assertThat(second.giftId()).isNotNull().isNotEqualTo(first.giftId());
+        jdbc.update("update gm_farm_gift set active_seconds=150 where farm_id=?",f.farm());
+        assertThat(gifts.collect(f.member(),second.giftId()).remaining()).isEqualTo(4);
+        assertThat(jdbc.queryForObject("select active_seconds from gm_farm_gift where farm_id=?",Integer.class,f.farm())).isEqualTo(150);
+        // More than five missed gifts must not stop future appearances.
+        for(int i=0;i<6;i++) {
+            var missed=readyGift(f); assertThat(missed.giftId()).isNotNull();
+            jdbc.update("update gm_farm_gift set pending_expires_dtm=?,last_visit_dtm=? where farm_id=?",Instant.now().minusSeconds(1),Instant.now().minusSeconds(3600),f.farm());
+            assertThat(gifts.visit(f.member()).remaining()).isEqualTo(4);
+        }
+        assertThat(readyGift(f).giftId()).isNotNull();
+        assertThat(farms.findById(f.farm()).orElseThrow().getPoints()).isEqualTo(50);
+    }
+    @Test void giftCollectionRollsBackPointsAndPendingGiftTogether() {
+        var f=careFixture(); var gift=readyGift(f);
+        jdbc.execute("alter table gm_farm_gift add constraint gift_test_guard check (collected_count=0)");
+        try {
+            assertThatThrownBy(()->gifts.collect(f.member(),gift.giftId())).isInstanceOf(Exception.class);
+            assertThat(farms.findById(f.farm()).orElseThrow().getPoints()).isZero();
+            assertThat(gifts.visit(f.member()).giftId()).isEqualTo(gift.giftId());
+        } finally { jdbc.execute("alter table gm_farm_gift drop constraint gift_test_guard"); }
+        assertThat(gifts.collect(f.member(),gift.giftId()).points()).isEqualTo("50");
     }
     @Test void paidPurchasesAreIdempotentAndInsufficientFundsDoNotCreateStock() throws Exception {
         var f=careFixture(); UUID toy=careItem("toys","paid_toy",1,30),request=UUID.randomUUID();
@@ -1312,8 +1522,15 @@ class AdminIntegrationTests {
         jdbc.update("update gm_farm_animal set intimacy=98 where farm_animal_id=?",f.owned());
         var result=care.act(f.member(),f.owned(),"pet",null); assertThat(result.animals().stream().filter(a->a.ownedAnimalId().equals(f.owned())).findFirst().orElseThrow().intimacy()).isEqualTo(100);
         assertThat(result.points()).isEqualTo("10");
-        jdbc.update("update gm_farm_animal set last_pet_dtm=? where farm_animal_id=?",Instant.now().minusSeconds(3601),f.owned());
         assertThat(care.act(f.member(),f.owned(),"pet",null).points()).isEqualTo("10");
+        jdbc.update("update gm_farm_animal set last_pet_dtm=? where farm_animal_id=?",Instant.now().minusSeconds(3601),f.owned());
+        var fullReward=care.act(f.member(),f.owned(),"pet",null);
+        assertThat(fullReward.points()).isEqualTo("20");
+        assertThat(fullReward.animals().stream().filter(a->a.ownedAnimalId().equals(f.owned())).findFirst().orElseThrow().intimacy()).isEqualTo(100);
+        assertThat(care.act(f.member(),f.owned(),"pet",null).points()).isEqualTo("20");
+        var rewardedFarm=farms.findById(f.farm()).orElseThrow();
+        assertThat(rewardedFarm.getTotalEarnedPoints()).isEqualTo(20);
+        assertThat(rewardedFarm.getExperiencePoints()).isEqualTo(200);
         care.act(f.member(),f.owned(),"toy",null); care.act(f.member(),second.getId(),"toy",toy);
     }
     @Test void growthRequiresReadyAssetsAndFullStatsThenPersistsResultAndInheritsRewards() {
@@ -1328,7 +1545,7 @@ class AdminIntegrationTests {
         assertThat(care.list(f.member()).getFirst().canGrow()).isTrue();
         assertThat(care.list(f.member()).getFirst().bubble()).isEqualTo("PET");
         assertThat(care.act(f.member(),f.owned(),"pet",null).animals().getFirst().bubble()).isEqualTo("GROW");
-        assertThat(farms.findById(f.farm()).orElseThrow().getPoints()).isZero();
+        assertThat(farms.findById(f.farm()).orElseThrow().getPoints()).isEqualTo(10);
         jdbc.update("update gm_farm_animal set state_check_dtm=? where farm_animal_id=?",Instant.now().minusSeconds(3601),f.owned());
         assertThatThrownBy(()->care.act(f.member(),f.owned(),"grow",null)).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
         jdbc.update("update gm_farm_animal set state_check_dtm=?,fullness=100 where farm_animal_id=?",Instant.now(),f.owned());
@@ -1345,7 +1562,7 @@ class AdminIntegrationTests {
         shelter.adopt(f.member(),f.animal()); assertThat(care.list(f.member())).hasSize(2);
         jdbc.update("update gm_farm_animal set fullness=95 where farm_animal_id=?",f.owned());
         jdbc.update("update gm_animal set care_points=25 where animal_id=?",f.animal());
-        assertThat(care.act(f.member(),f.owned(),"feed",null).points()).isEqualTo("25");
+        assertThat(care.act(f.member(),f.owned(),"feed",null).points()).isEqualTo("35");
         UUID second=ownedAnimals.findByFarmId(f.farm()).stream().filter(a->a.getAnimalId().equals(f.animal())).findFirst().orElseThrow().getId();
         jdbc.update("update gm_farm_animal set intimacy=100 where farm_animal_id=?",second);
         care.act(f.member(),second,"grow",null);
@@ -1468,28 +1685,35 @@ class AdminIntegrationTests {
         mvc.perform(get(route).header("Authorization","Bearer "+f.token()))
             .andExpect(status().isOk()).andExpect(jsonPath("$.profile.farmName").value("돌봄농장"))
             .andExpect(jsonPath("$.email").value("care@example.com"))
-            .andExpect(jsonPath("$.nextGrade").value("새싹")).andExpect(jsonPath("$.remainingPoints").value("100"))
+            .andExpect(jsonPath("$.nextGrade").value("새싹")).andExpect(jsonPath("$.remainingExperience").value("1000"))
             .andExpect(jsonPath("$.species[0].count").value(2)).andExpect(jsonPath("$.activities.length()").value(2))
             .andExpect(jsonPath("$.sections[1].metrics[7].value").value("65.0"))
             .andExpect(jsonPath("$.sections[1].metrics[8].value").value("60.0"))
             .andExpect(jsonPath("$.sections[3].metrics[0].value").value("1"));
-        jdbc.update("update gm_farm set grade='PARADISE',total_earned_points=1000000,points=100 where farm_id=?",f.farm());
+        jdbc.update("update gm_farm set grade='PARADISE',experience_points=4620000,total_earned_points=1000000,points=100 where farm_id=?",f.farm());
         mvc.perform(get(route).header("Authorization","Bearer "+f.token()))
             .andExpect(status().isOk()).andExpect(jsonPath("$.nextGrade").doesNotExist())
-            .andExpect(jsonPath("$.remainingPoints").value("0")).andExpect(jsonPath("$.gradeProgress").value(100));
+            .andExpect(jsonPath("$.remainingExperience").value("0")).andExpect(jsonPath("$.gradeProgress").value(100));
     }
 
     @Test void withdrawalDeletesPersonalDataPreservesAnonymousShelterAnimalsAndAllowsFreshSignup() throws Exception {
         var f=careFixture();
+        care.act(f.member(),f.owned(),"pet",null);
+        assertThat(farms.findById(f.farm()).orElseThrow().getExperiencePoints()).isEqualTo(100);
+        readyGift(f);
         UUID other=clientAccounts.googleLogin(googleUser("withdraw-other","withdraw-other@example.com",true));
         clientAccounts.createFarm(other,Map.of("name","다른회원농장"));
+        gifts.visit(other);
+        jdbc.update("update gm_farm set experience_points=1000,grade='SPROUT' where member_id=?",other);
         String otherToken=clientAccounts.issueSession(other), secondToken=clientAccounts.issueSession(f.member());
         UUID toy=careItem("toys","withdraw_toy",5,0); care.buy(f.member(),toy,UUID.randomUUID());
         UUID grass=ownedGrass(f.member(),2); decorations.place(f.member(),UUID.randomUUID(),grass,0.5);
         var released=ownedAnimals.saveAndFlush(new FarmAnimal(f.farm(),f.animal()));
         care.nameAnimal(f.member(),released.getId(),"개인이름");
         intakeService.release(f.member(),released.getId(),"개인정보가 담긴 사유");
-        var intake=intakeService.list(true,0).getFirst(); intakeService.moderate(intake.intakeId(),intake.reason(),true,intake.version());
+        var intake=intakeService.adminList(0).getFirst(); intakeService.moderate(intake.intakeId(),intake.reason(),true,intake.version());
+        jdbc.update("update gm_shelter_intake set reg_dtm=?",Instant.now().minusSeconds(86400));
+        intakeService.state(f.member()); intakeService.state(other); shelter.list(other);
         jdbc.update("insert into gm_animal_evolution(evolution_id,farm_animal_id,from_animal_id,to_animal_id) values(?,?,?,?)",UUID.randomUUID(),released.getId(),f.animal(),f.animal());
         String route="/api/client/me/withdraw";
         mvc.perform(post(route).contentType("application/json").content("{\"confirmation\":\"회원탈퇴\"}" )).andExpect(status().isUnauthorized());
@@ -1497,40 +1721,63 @@ class AdminIntegrationTests {
         assertThat(members.existsById(f.member())).isTrue();
         mvc.perform(post(route).header("Authorization","Bearer "+f.token()).contentType("application/json").content("{\"confirmation\":\"회원탈퇴\"}" )).andExpect(status().isNoContent());
         assertThat(members.existsById(f.member())).isFalse(); assertThat(farms.findByMemberId(f.member())).isEmpty();
+        assertThat(farms.findByMemberId(other).orElseThrow().getExperiencePoints()).isEqualTo(1000);
+        assertThat(jdbc.queryForObject("select count(*) from gm_farm_gift where farm_id=?",Integer.class,farms.findByMemberId(other).orElseThrow().getId())).isEqualTo(1);
+        assertThat(farms.findByMemberId(other).orElseThrow().getGrade()).isEqualTo(FarmGrade.SPROUT);
+        for(String table:List.of("gm_shelter_visitor_day","gm_shelter_daily_visitor","gm_shelter_intake_day","gm_shelter_daily_intake")) {
+            assertThat(jdbc.queryForObject("select count(*) from "+table+" where member_id=?",Integer.class,f.member())).isZero();
+            assertThat(jdbc.queryForObject("select count(*) from "+table+" where member_id=?",Integer.class,other)).isEqualTo(1);
+        }
         for(String table:List.of("mb_member_social","mb_member_session")) assertThat(jdbc.queryForObject("select count(*) from "+table+" where member_id=?",Integer.class,f.member())).isZero();
-        for(String table:List.of("gm_inventory","gm_decoration_placement","gm_item_purchase","gm_animal_collection","gm_shelter_adoption")) assertThat(jdbc.queryForObject("select count(*) from "+table+" where farm_id=?",Integer.class,f.farm())).isZero();
+        for(String table:List.of("gm_farm_gift","gm_inventory","gm_decoration_placement","gm_item_purchase","gm_animal_collection","gm_shelter_adoption")) assertThat(jdbc.queryForObject("select count(*) from "+table+" where farm_id=?",Integer.class,f.farm())).isZero();
         assertThat(ownedAnimals.findById(f.owned())).isEmpty();
         assertThat(jdbc.queryForObject("select count(*) from gm_animal_evolution where farm_animal_id=?",Integer.class,released.getId())).isZero();
         var orphan=ownedAnimals.findById(released.getId()).orElseThrow(); assertThat(orphan.getFarmId()).isNull(); assertThat(orphan.getCustomName()).isNull(); assertThat(orphan.isSheltered()).isTrue();
-        var kept=intakeService.list(true,0).getFirst(); assertThat(kept.intakeId()).isEqualTo(intake.intakeId()); assertThat(kept.published()).isTrue(); assertThat(kept.reason()).isEqualTo("새 가족을 기다리고 있어요."); assertThat(kept.name()).isNotEqualTo("개인이름");
+        assertThat(orphan.getDailyCheckedAt()).isAfter(Instant.now().minusSeconds(60));
+        var kept=intakeService.adminList(0).getFirst(); assertThat(kept.intakeId()).isEqualTo(intake.intakeId()); assertThat(kept.published()).isTrue(); assertThat(kept.reason()).isEqualTo("새 가족을 기다리고 있어요."); assertThat(kept.name()).isNotEqualTo("개인이름");
         for(String oldToken:List.of(f.token(),secondToken)) mvc.perform(get("/api/client/me").header("Authorization","Bearer "+oldToken)).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/client/me").header("Authorization","Bearer "+otherToken)).andExpect(status().isOk());
         mvc.perform(post("/api/client/shelter/intakes").header("Authorization","Bearer "+otherToken).contentType("application/json").content("{\"id\":\""+released.getId()+"\",\"reason\":\"test\"}")).andExpect(status().isNotFound());
         assertThat(worldAssets.existsById(toy)).isTrue(); assertThat(animals.existsById(f.animal())).isTrue();
         UUID fresh=clientAccounts.googleLogin(googleUser("care-owner","care@example.com",true)); assertThat(fresh).isNotEqualTo(f.member());
+        for(String table:List.of("gm_shelter_visitor_day","gm_shelter_daily_visitor","gm_shelter_intake_day","gm_shelter_daily_intake"))
+            assertThat(jdbc.queryForObject("select count(*) from "+table+" where member_id=?",Integer.class,fresh)).isZero();
         assertThat(clientAccounts.profile(fresh).get("farmName")).isNull();
         clientAccounts.createFarm(fresh,Map.of("name","돌봄농장"));
+        assertThat(farms.findByMemberId(fresh).orElseThrow().getExperiencePoints()).isZero();
+        assertThat(gifts.visit(fresh).giftId()).isNull();
         assertThat(clientAccounts.profile(fresh).get("farmGrade")).isEqualTo("SEED"); assertThat(clientAccounts.profile(fresh).get("points")).isEqualTo("0");
         assertThat(care.list(fresh)).isEmpty();
     }
     @Test void withdrawalWorksWithoutFarm() throws Exception {
         UUID member=clientAccounts.googleLogin(googleUser("empty-withdraw","empty-withdraw@example.com",true));
+        createAnimal("no_farm_visitor"); shelter.list(member); intakeService.state(member);
         mvc.perform(post("/api/client/me/withdraw").header("Authorization","Bearer "+clientAccounts.issueSession(member)).contentType("application/json").content("{\"confirmation\":\"회원탈퇴\"}")).andExpect(status().isNoContent());
         assertThat(members.existsById(member)).isFalse();
+        for(String table:List.of("gm_shelter_visitor_day","gm_shelter_daily_visitor","gm_shelter_intake_day","gm_shelter_daily_intake"))
+            assertThat(jdbc.queryForObject("select count(*) from "+table+" where member_id=?",Integer.class,member)).isZero();
     }
 
     @Test void withdrawalRollsBackAllChangesWhenANewForeignKeyBlocksDeletion() throws Exception {
         var f=careFixture();
+        var gift=readyGift(f);
+        care.act(f.member(),f.owned(),"pet",null);
         care.nameAnimal(f.member(),f.owned(),"원래이름");
         intakeService.release(f.member(),f.owned(),"원래 사유");
+        jdbc.update("update gm_shelter_intake set published=true,reg_dtm=?",Instant.now().minusSeconds(86400));
+        intakeService.state(f.member());
         jdbc.execute("create table withdrawal_test_guard (farm_id uuid references gm_farm(farm_id))");
         try {
             jdbc.update("insert into withdrawal_test_guard(farm_id) values(?)",f.farm());
             assertThatThrownBy(()->mvc.perform(post("/api/client/me/withdraw").header("Authorization","Bearer "+f.token()).contentType("application/json").content("{\"confirmation\":\"회원탈퇴\"}")))
                 .isInstanceOf(Exception.class);
             assertThat(members.existsById(f.member())).isTrue(); assertThat(farms.findById(f.farm())).isPresent();
+            assertThat(farms.findById(f.farm()).orElseThrow().getExperiencePoints()).isEqualTo(100);
+            for(String table:List.of("gm_shelter_visitor_day","gm_shelter_daily_visitor","gm_shelter_intake_day","gm_shelter_daily_intake"))
+                assertThat(jdbc.queryForObject("select count(*) from "+table+" where member_id=?",Integer.class,f.member())).isEqualTo(1);
             var entry=ownedAnimals.findById(f.owned()).orElseThrow(); assertThat(entry.getFarmId()).isEqualTo(f.farm()); assertThat(entry.getCustomName()).isEqualTo("원래이름");
-            assertThat(intakeService.list(true,0).getFirst().reason()).isEqualTo("원래 사유");
+            assertThat(intakeService.adminList(0).getFirst().reason()).isEqualTo("원래 사유");
+            assertThat(gifts.visit(f.member()).giftId()).isEqualTo(gift.giftId());
             mvc.perform(get("/api/client/me").header("Authorization","Bearer "+f.token())).andExpect(status().isOk());
         } finally { jdbc.execute("drop table withdrawal_test_guard"); }
     }
@@ -1622,6 +1869,8 @@ class AdminIntegrationTests {
         assertThatThrownBy(()->intakeService.adopt(member,second)).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
         UUID other=clientAccounts.googleLogin(googleUser("other-intake-adopter","other-intake-adopter@example.com",true)); clientAccounts.createFarm(other,Map.of("name","또입양농장"));
         assertThatThrownBy(()->intakeService.adopt(other,first)).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        jdbc.update("insert into gm_shelter_intake_day(member_id,visit_date) select ?,visit_date from gm_shelter_intake_day where member_id=?",other,member);
+        jdbc.update("insert into gm_shelter_daily_intake(member_id,visit_date,intake_id,display_order) select ?,visit_date,intake_id,display_order from gm_shelter_daily_intake where member_id=?",other,member);
         intakeService.adopt(other,second); assertThat(care.list(other)).hasSize(1);
         assertThat(intakeService.state(member).entries()).anyMatch(e->e.intakeId().equals(first)&&e.adopted());
         jdbc.update("update gm_shelter_intake_adoption set visit_date=? where farm_id=?",java.time.LocalDate.now(java.time.ZoneOffset.UTC).minusDays(1),farms.findByMemberId(member).orElseThrow().getId());
@@ -1639,7 +1888,7 @@ class AdminIntegrationTests {
     @Test void simultaneousIntakeAdoptionsCannotGiveTheSameAnimalToTwoFarms() throws Exception {
         var donor=careFixture(); intakeService.release(donor.member(),donor.owned(),"새 가족");
         jdbc.update("update gm_shelter_intake set published=true,reg_dtm=?",Instant.now().minusSeconds(86400));
-        UUID intake=intakeService.list(true,0).getFirst().intakeId();
+        UUID intake=intakeService.adminList(0).getFirst().intakeId();
         var membersToAdopt=new ArrayList<UUID>();
         for(int n=0;n<2;n++){ UUID m=clientAccounts.googleLogin(googleUser("intake-race-"+n,"intake-race-"+n+"@example.com",true)); clientAccounts.createFarm(m,Map.of("name","입양경합"+n));membersToAdopt.add(m); }
         try(var pool=java.util.concurrent.Executors.newFixedThreadPool(2)) {

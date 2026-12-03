@@ -13,7 +13,7 @@ public class ShelterIntakeAdminController {
     private final ShelterIntakeService service;
     public ShelterIntakeAdminController(ShelterIntakeService service) { this.service=service; }
     @GetMapping public String list(@RequestParam(defaultValue="0") int page,Model model) {
-        model.addAttribute("entries",service.list(true,page)); model.addAttribute("page",Math.clamp(page,0,100000));
+        model.addAttribute("entries",service.adminList(page)); model.addAttribute("page",Math.clamp(page,0,100000));
         return "admin/shelter/list";
     }
     @PostMapping("/{id}") public String update(@PathVariable UUID id,@RequestParam String reason,

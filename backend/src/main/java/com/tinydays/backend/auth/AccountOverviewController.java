@@ -27,7 +27,7 @@ public class AccountOverviewController {
     public record Species(String name,long count) {}
     public record Activity(String title,String detail,Instant at) {}
     public record Overview(Map<String,Object> profile,String email,Instant joinedAt,Instant lastLoginAt,Instant farmCreatedAt,
-        String nextGrade,String nextGradePoints,String remainingPoints,double gradeProgress,List<Section> sections,List<Species> species,List<Activity> activities) {}
+        String nextGrade,String nextGradeExperience,String remainingExperience,String experiencePoints,double gradeProgress,List<Section> sections,List<Species> species,List<Activity> activities) {}
     private Metric count(String label,String sql,Object... args) { return new Metric(label,Long.toString(jdbc.queryForObject(sql,Long.class,args)),label.contains("날짜")?"일":label.endsWith("동물")?"마리":label.endsWith("기록")?"회":label.endsWith("종류")?"종":"개"); }
     private Metric number(String label,long n,String unit) { return new Metric(label,Long.toString(n),unit); }
     private Metric avg(String label,List<AnimalCareService.State> animals,java.util.function.ToIntFunction<AnimalCareService.State> value) {
@@ -39,10 +39,10 @@ public class AccountOverviewController {
         UUID memberId=(UUID)authentication.getPrincipal();
         var member=members.lockById(memberId).filter(m->m.isActive()).orElseThrow(()->new ResponseStatusException(HttpStatus.UNAUTHORIZED));
         var selected=farms.findByMemberId(memberId);
-        if(selected.isEmpty()) return new Overview(accounts.profile(memberId),member.getEmail(),member.getCreatedAt(),member.getLastLoginAt(),null,null,null,null,0,List.of(),List.of(),List.of());
+        if(selected.isEmpty()) return new Overview(accounts.profile(memberId),member.getEmail(),member.getCreatedAt(),member.getLastLoginAt(),null,null,null,null,"0",0,List.of(),List.of(),List.of());
         var farm=selected.get(); var id=farm.getId(); var animals=care.list(memberId);
         var grade=farm.getGrade(); var grades=FarmGrade.values(); var next=grade.ordinal()+1<grades.length?grades[grade.ordinal()+1]:null;
-        double progress=next==null?100:Math.max(0,Math.min(100,100.0*(farm.getTotalEarnedPoints()-grade.getRequiredPoints())/(next.getRequiredPoints()-grade.getRequiredPoints())));
+        double progress=next==null?100:Math.max(0,Math.min(100,100.0*(farm.getExperiencePoints()-grade.getRequiredExperience())/(next.getRequiredExperience()-grade.getRequiredExperience())));
         var sections=new ArrayList<Section>();
         sections.add(new Section("농장의 발자취",List.of(
             number("함께한 날짜",java.time.temporal.ChronoUnit.DAYS.between(member.getCreatedAt().atZone(ZoneId.of("Asia/Seoul")).toLocalDate(),LocalDate.now(ZoneId.of("Asia/Seoul")))+1,"일"),
@@ -79,6 +79,6 @@ public class AccountOverviewController {
         activities.addAll(jdbc.query("select a.name,e.reg_dtm from gm_animal_evolution e join gm_farm_animal f on f.farm_animal_id=e.farm_animal_id join gm_animal a on a.animal_id=e.to_animal_id where f.farm_id=? order by e.reg_dtm desc limit 10",(r,n)->new Activity("동물 성장",r.getString("name"),r.getTimestamp("reg_dtm").toInstant()),id));
         activities.addAll(jdbc.query("select coalesce(f.custom_name,a.name) as name,s.reg_dtm from gm_shelter_intake s join gm_farm_animal f on f.farm_animal_id=s.farm_animal_id join gm_animal a on a.animal_id=f.animal_id where f.farm_id=? order by s.reg_dtm desc limit 10",(r,n)->new Activity("보호소로 보내기",r.getString("name"),r.getTimestamp("reg_dtm").toInstant()),id));
         var created=jdbc.queryForObject("select reg_dtm from gm_farm where farm_id=?",java.sql.Timestamp.class,id).toInstant();
-        return new Overview(accounts.profile(memberId),member.getEmail(),member.getCreatedAt(),member.getLastLoginAt(),created,next==null?null:next.getDisplayName(),next==null?null:Long.toString(next.getRequiredPoints()),next==null?"0":Long.toString(Math.max(0,next.getRequiredPoints()-farm.getTotalEarnedPoints())),progress,sections,species,activities.stream().sorted(Comparator.comparing(Activity::at).reversed()).limit(12).toList());
+        return new Overview(accounts.profile(memberId),member.getEmail(),member.getCreatedAt(),member.getLastLoginAt(),created,next==null?null:next.getDisplayName(),next==null?null:Long.toString(next.getRequiredExperience()),next==null?"0":Long.toString(Math.max(0,next.getRequiredExperience()-farm.getExperiencePoints())),Long.toString(farm.getExperiencePoints()),progress,sections,species,activities.stream().sorted(Comparator.comparing(Activity::at).reversed()).limit(12).toList());
     }
 }

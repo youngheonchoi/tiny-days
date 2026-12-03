@@ -20,6 +20,7 @@ import CareShop from './CareShop';
 import DashboardBoard from './DashboardBoard';
 import AnimalStatusSummary from './AnimalStatusSummary';
 import AccountOverview from './AccountOverview';
+import MenuTitle from './MenuTitle';
 
 type Weather = { mode: 'none' | 'rain' | 'snow'; observedAt: string | null; nextRefreshAt: string };
 
@@ -128,7 +129,7 @@ export default function Dashboard({ profile, onWithdrawn, onLogout, onLogin, onR
       <nav aria-label="주 메뉴">{menus.map(item => <button key={item} className={menu === item ? 'nav-item active' : 'nav-item'} onClick={() => selectMenu(item)}>{item}</button>)}</nav>
     </aside>
     <main className="main">
-      {menu !== '대시보드' && menu !== '내 정보' && <div className="menu-page-heading"><h1>{menu}</h1></div>}
+      {menu !== '내 정보' && <div className="menu-page-heading"><MenuTitle key={menu} title={menu} /></div>}
       {menu === '동물 보호소' && <div className="shelter-refresh"><ShelterRefreshCountdown /></div>}
       {menu === '대시보드' ? <>
         <section className="hero"><div className="farm-art" aria-hidden="true"><img src={banner} alt="" /></div></section>

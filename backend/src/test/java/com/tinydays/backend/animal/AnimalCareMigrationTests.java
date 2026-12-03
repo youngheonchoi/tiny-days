@@ -8,6 +8,27 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.*;
 
 class AnimalCareMigrationTests {
+    @Test void dailyChecksStartAtMigrationWithoutResettingExistingStats() throws Exception {
+        String url="jdbc:h2:mem:"+UUID.randomUUID()+";MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1";
+        Flyway.configure().dataSource(url,"sa","").target("32").load().migrate();
+        try(var c=DriverManager.getConnection(url,"sa","");var sql=c.createStatement()) {
+            String member=UUID.randomUUID().toString(),animal=UUID.randomUUID().toString(),owned=UUID.randomUUID().toString();
+            sql.executeUpdate("insert into mb_member(member_id,email,nickname,reg_dtm,mod_dtm) values('"+member+"','daily@example.com','owner',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)");
+            sql.executeUpdate("insert into gm_farm(farm_id,member_id,name,reg_dtm) values('"+member+"','"+member+"','daily',CURRENT_TIMESTAMP)");
+            sql.executeUpdate("insert into gm_animal(animal_id,code,name,reg_dtm,mod_dtm) values('"+animal+"','daily','daily',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)");
+            sql.executeUpdate("insert into gm_farm_animal(farm_animal_id,farm_id,animal_id,fullness,health,intimacy,reg_dtm) values('"+owned+"','"+member+"','"+animal+"',0,40,70,CURRENT_TIMESTAMP)");
+            var before=Instant.now().minusSeconds(1);
+            Flyway.configure().dataSource(url,"sa","").load().migrate();
+            try(var rs=sql.executeQuery("select fullness,health,intimacy,daily_state_check_dtm from gm_farm_animal")) {
+                assertThat(rs.next()).isTrue();
+                assertThat(rs.getInt("fullness")).isZero();
+                assertThat(rs.getInt("health")).isEqualTo(40);
+                assertThat(rs.getInt("intimacy")).isEqualTo(70);
+                assertThat(rs.getTimestamp("daily_state_check_dtm").toInstant()).isAfterOrEqualTo(before);
+            }
+            assertThatThrownBy(()->sql.executeUpdate("update gm_farm_animal set daily_state_check_dtm=null")).isInstanceOf(java.sql.SQLException.class);
+        }
+    }
     @Test void collectionBackfillsCurrentAndPreviouslyEvolvedAnimals() throws Exception {
         String url="jdbc:h2:mem:"+UUID.randomUUID()+";MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1";
         Flyway.configure().dataSource(url,"sa","").target("15").load().migrate();

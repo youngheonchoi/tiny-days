@@ -36,6 +36,7 @@ export default function DashboardBoard() {
     catch { if (request === detailRequest.current) { setSelected(null); setError('게시물을 찾을 수 없거나 불러오지 못했어요.'); setRetry(value => value + 1); } }
   }
   return <article className="dashboard-board" aria-label="농장 소식">
+    <h2 className="dashboard-board-title">소식</h2>
     <div className="dashboard-board-heading"><div className="board-category-menu" role="group" aria-label="게시판 종류">{(Object.keys(labels) as Post['category'][]).map(value => <button type="button" key={value} aria-pressed={category === value} onClick={() => { if (category !== value) { setCategory(value); setPage(0); setData(null); setLoading(true); } }}>{labels[value]}</button>)}</div><button type="button" className="text-button" disabled={loading} title="새로고침" aria-label="게시물 새로고침" onClick={() => setRetry(value => value + 1)}>새로고침</button></div>
     <Toast message={error} />
     <ul className="dashboard-post-list" aria-busy={loading}>

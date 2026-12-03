@@ -3,9 +3,10 @@ import { auth } from '../api/auth';
 import type { Profile } from '../api/auth';
 import FarmGradeIcon from './FarmGradeIcon';
 import Toast from './Toast';
+import MenuTitle from './MenuTitle';
 
 type Overview = { profile: Profile; email: string; joinedAt: string; lastLoginAt: string | null; farmCreatedAt: string | null;
-  nextGrade: string | null; nextGradePoints: string | null; remainingPoints: string; gradeProgress: number;
+  nextGrade: string | null; nextGradeExperience: string | null; remainingExperience: string; experiencePoints: string; gradeProgress: number;
 };
 const date = (value: string | null) => value ? new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(value)) : '—';
 const number = (value: string) => /^-?\d+$/.test(value) ? BigInt(value).toLocaleString('ko-KR') : value;
@@ -31,7 +32,7 @@ export default function AccountOverview({ onWithdrawn }: { onWithdrawn: () => vo
     return () => { clearInterval(timer); window.removeEventListener('focus', refresh); window.removeEventListener('care-changed', refresh); };
   }, []);
   return <section className="account-overview" aria-label="내 정보" aria-busy={loading}>
-    <div className="account-overview-heading"><div><h1>내 정보</h1></div><button type="button" className="secondary" disabled={loading} onClick={() => setRetry(value => value + 1)}>{loading ? '불러오는 중…' : '새로고침'}</button></div>
+    <div className="account-overview-heading"><MenuTitle title="내 정보" /><button type="button" className="secondary" disabled={loading} onClick={() => setRetry(value => value + 1)}>{loading ? '불러오는 중…' : '새로고침'}</button></div>
     <Toast message={error} />
     {!data && loading && <p role="status">농장 기록을 모으고 있어요…</p>}
     {data && <>
@@ -43,8 +44,9 @@ export default function AccountOverview({ onWithdrawn }: { onWithdrawn: () => vo
           {data.profile.farmName && <><div className="account-level"><FarmGradeIcon grade={data.profile.farmGrade} /><strong>{data.profile.farmGradeName} 등급</strong></div>
             <div className="account-level-progress"><span>{data.nextGrade ? '다음은 ' + data.nextGrade + ' 등급' : '최고 등급에 도달했어요!'}</span><b>{Math.floor(data.gradeProgress)}%</b></div>
             <progress aria-label="다음 등급 진행도" value={data.gradeProgress} max={100} />
-            <p>{data.nextGrade ? number(data.remainingPoints) + 'P 더 모으면 등급이 올라요' : '우리 농장의 매일을 계속 채워보세요.'}</p>
-            {data.nextGradePoints && <small>다음 등급 기준 · 누적 {number(data.nextGradePoints)}P</small>}</>}
+            <p>{data.nextGrade ? number(data.remainingExperience) + ' EXP 더 모으면 등급이 올라요' : '우리 농장의 매일을 계속 채워보세요.'}</p>
+            <small>누적 경험치 · {number(data.experiencePoints)} EXP</small><br />
+            {data.nextGradeExperience && <small>다음 등급 기준 · 누적 {number(data.nextGradeExperience)} EXP</small>}</>}
         </article>
       </div>
       <div className="account-withdraw-footer"><button type="button" className="account-withdraw-button" onClick={() => setWithdrawOpen(true)}>회원탈퇴</button></div>
