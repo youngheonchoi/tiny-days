@@ -32,6 +32,7 @@
       "package.json"
     ],
     "asar": true,
+    "afterPack": "scripts/verify-package.cjs",
     "win": {
       "target": "nsis",
       "icon": "electron/assets/app.ico"

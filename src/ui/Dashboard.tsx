@@ -132,7 +132,7 @@ export default function Dashboard({ profile, onWithdrawn, onLogout, onLogin, onR
       {menu === '동물 보호소' && <div className="shelter-refresh"><ShelterRefreshCountdown /></div>}
       {menu === '대시보드' ? <>
         <section className="hero"><div className="farm-art" aria-hidden="true"><img src={banner} alt="" /></div></section>
-        {weather?.observedAt && <p className="weather-source">서울 날씨 · 자료 출처 기상청 단기예보 조회서비스</p>}
+        {weather?.observedAt && <p className="weather-source">서울 날씨 · 자료 출처 <a href="https://www.data.go.kr/data/15084084/openapi.do" target="_blank" rel="noopener noreferrer">기상청 단기예보 조회서비스 (공공데이터포털)</a></p>}
         <div className="cards"><DashboardBoard /><article className="dashboard-coming-soon"><p>준비중...</p></article></div>
         <AnimalStatusSummary hasFarm={!!profile?.authenticated && !!profile.farmName} />
       </> : menu === '내 정보' ? <AccountOverview onWithdrawn={onWithdrawn} /> : menu === '동물병원' ? <OwnedAnimals hospital onShelter={() => selectMenu('동물 보호소')} /> : menu === '상점' ? <CareShop /> : menu === '가방' ? <FarmTileInventory onEquipToy={id => { setPendingToy(id); selectMenu('내 동물'); }} /> : menu === '도감' ? <AnimalCollection /> : menu === '동물 보호소' ? <AnimalShelter hasFarm={!!profile?.farmName} onRequireFarm={onRequireFarm} onAdopted={() => selectMenu('내 동물')} /> : menu === '내 동물' ? <OwnedAnimals pendingToy={pendingToy} onFinishEquip={() => setPendingToy(null)} onShelter={() => { setPendingToy(null); selectMenu('동물 보호소'); }} /> : <section className="empty-panel"><span className="pill">COMING SOON</span><h2>{menu === '내 정보' ? '나의 계정' : `${menu} 화면을 준비하고 있어요.`}</h2><p>이 기능을 준비하고 있어요.<br />게임 기능은 순차적으로 준비하고 있어요.</p><button className="secondary" onClick={() => setMenu('대시보드')}>대시보드으로 돌아가기</button></section>}

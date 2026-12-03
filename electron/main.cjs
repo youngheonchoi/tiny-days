@@ -30,7 +30,13 @@ const webPreferences = {
 
 function loadView(win, view) {
   const target = devURL ? `${devURL}/?view=${view}` : `tiny-days://app/index.html?view=${view}`;
-  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    // Only the fixed weather attribution page may open in the default browser.
+    if (view === 'dashboard' && url === 'https://www.data.go.kr/data/15084084/openapi.do') {
+      shell.openExternal(url).catch(() => console.warn('날씨 자료 출처 페이지를 열지 못했습니다.'));
+    }
+    return { action: 'deny' };
+  });
   win.webContents.on('will-navigate', (event, url) => { if (url !== target) event.preventDefault(); });
   win.loadURL(target).catch(console.error);
 }
