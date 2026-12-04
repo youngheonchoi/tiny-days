@@ -1,109 +1,146 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { auth } from './auth';
-import type { Profile } from './auth';
-import type { Animal } from '../ui/AnimalCard';
+import {useCallback, useEffect, useRef, useState} from 'react';
+import {auth} from './auth';
+import type {Profile} from './auth';
+import type {Animal} from '../ui/AnimalCard';
 import sickBubble from '../assets/bubbles/sick.png';
 import hungryBubble from '../assets/bubbles/hungry.png';
 import heartBubble from '../assets/bubbles/heart.png';
 import growBubble from '../assets/bubbles/grow.png';
 
 export type CareAnimal = Animal & {
-  ownedAnimalId: string; fullness: number; health: number; intimacy: number;
-  bubble: 'HEALTH' | 'HUNGER' | 'PET' | 'GROW' | null; nextPetAt: string | null; nextCheckAt: string;
-  toyItemId: string | null; canGrow: boolean; carePoints: number; petGain: number; canName: boolean;
+    ownedAnimalId: string; fullness: number; health: number; intimacy: number;
+    bubble: 'HEALTH' | 'HUNGER' | 'PET' | 'GROW' | null; nextPetAt: string | null; nextCheckAt: string;
+    toyItemId: string | null; canGrow: boolean; carePoints: number; petGain: number; canName: boolean;
 };
-export type CareItem = { id: string; name: string; description: string; type: 'TOY' | 'STRUCTURE' | 'MAP_TILE'; price: string;
-  hasImage: boolean; grade: string; intimacyGain: number; quantity: string; equipped: string };
+export type CareItem = {
+    id: string; name: string; description: string; type: 'TOY' | 'STRUCTURE' | 'MAP_TILE'; price: string;
+    hasImage: boolean; grade: string; intimacyGain: number; quantity: string; equipped: string
+};
 export type CareAction = 'feed' | 'pet' | 'heal' | 'toy' | 'grow';
 export type CareResult = { animals: CareAnimal[]; points: string; message: string };
 // Viewports exclude transparent export margins while keeping the supplied PNGs unchanged.
 export const bubbles = {
-  HEALTH: { image: sickBubble, label: '아파요 · 치료해주세요', width: 1263, height: 1246, viewBox: '228 265 806 789' },
-  HUNGER: { image: hungryBubble, label: '배고파요 · 먹이를 주세요', width: 1254, height: 1254, viewBox: '178 236 899 839' },
-  PET: { image: heartBubble, label: '쓰다듬어 주세요', width: 1261, height: 1247, viewBox: '226 288 809 770' },
-  GROW: { image: growBubble, label: '성장할 수 있어요', width: 1261, height: 1247, viewBox: '245 269 772 752' },
+    HEALTH: {image: sickBubble, label: '아파요 · 치료해주세요', width: 1263, height: 1246, viewBox: '228 265 806 789'},
+    HUNGER: {image: hungryBubble, label: '배고파요 · 먹이를 주세요', width: 1254, height: 1254, viewBox: '178 236 899 839'},
+    PET: {image: heartBubble, label: '쓰다듬어 주세요', width: 1261, height: 1247, viewBox: '226 288 809 770'},
+    GROW: {image: growBubble, label: '성장할 수 있어요', width: 1261, height: 1247, viewBox: '245 269 772 752'},
 };
 
 export function useAnimalCare(loadItems = true) {
-  const [animals, setAnimals] = useState<CareAnimal[]>([]);
-  const [items, setItems] = useState<CareItem[]>([]);
-  const [capacity, setCapacity] = useState<number | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [actionError, setActionError] = useState('');
-  const [message, setMessage] = useState('');
-  const alive = useRef(false), mutating = useRef(false), generation = useRef(0);
-  const refresh = useCallback(async () => {
-    if (mutating.current) return;
-    const current = ++generation.current;
-    try {
-      const list = await auth<CareAnimal[]>('owned-animals');
-      const shop = loadItems ? await auth<CareItem[]>('care-shop') : [];
-      const profile = loadItems ? await auth<Profile>('state') : null;
-      if (alive.current && current === generation.current) setCapacity(profile?.animalCapacity ?? null);
-      if (alive.current && current === generation.current) { setAnimals(list); setItems(shop); setError(''); }
-    } catch (e) { if (alive.current && current === generation.current) setError((e as Error).message); }
-    finally { if (alive.current && current === generation.current) setLoading(false); }
-  }, [loadItems]);
-  useEffect(() => {
-    alive.current = true;
-    const update = () => { if (!document.hidden) void refresh(); };
-    void refresh();
-    const timer = window.setInterval(update, 30000);
-    window.addEventListener('focus', update); window.addEventListener('care-changed', update);
-    document.addEventListener('visibilitychange', update);
-    const unsubscribe = window.desktop?.onAnimalsChanged(update);
-    return () => { alive.current = false; generation.current++; clearInterval(timer); window.removeEventListener('focus', update); window.removeEventListener('care-changed', update); document.removeEventListener('visibilitychange', update); unsubscribe?.(); };
-  }, [refresh]);
-  async function change(operation: () => Promise<string>) {
-    if (mutating.current) return false;
-    mutating.current = true; generation.current++; setBusy(true); setActionError(''); setMessage('');
-    let success = false;
-    try { const message = await operation(); if (alive.current) setMessage(message); success = true; }
-    catch (e) { if (alive.current) setActionError((e as Error).message); }
-    finally {
-      mutating.current = false; if (alive.current) setBusy(false);
-      window.dispatchEvent(new Event('care-changed'));
+    const [animals, setAnimals] = useState<CareAnimal[]>([]);
+    const [items, setItems] = useState<CareItem[]>([]);
+    const [capacity, setCapacity] = useState<number | null>(null);
+    const [loading, setLoading] = useState(true);
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState('');
+    const [actionError, setActionError] = useState('');
+    const [message, setMessage] = useState('');
+    const alive = useRef(false), mutating = useRef(false), generation = useRef(0);
+    const refresh = useCallback(async () => {
+        if (mutating.current) return;
+        const current = ++generation.current;
+        try {
+            const list = await auth<CareAnimal[]>('owned-animals');
+            const shop = loadItems ? await auth<CareItem[]>('care-shop') : [];
+            const profile = loadItems ? await auth<Profile>('state') : null;
+            if (alive.current && current === generation.current) setCapacity(profile?.animalCapacity ?? null);
+            if (alive.current && current === generation.current) {
+                setAnimals(list);
+                setItems(shop);
+                setError('');
+            }
+        } catch (e) {
+            if (alive.current && current === generation.current) setError((e as Error).message);
+        } finally {
+            if (alive.current && current === generation.current) setLoading(false);
+        }
+    }, [loadItems]);
+    useEffect(() => {
+        alive.current = true;
+        const update = () => {
+            if (!document.hidden) void refresh();
+        };
+        void refresh();
+        const timer = window.setInterval(update, 30000);
+        window.addEventListener('focus', update);
+        window.addEventListener('care-changed', update);
+        document.addEventListener('visibilitychange', update);
+        const unsubscribe = window.desktop?.onAnimalsChanged(update);
+        return () => {
+            alive.current = false;
+            generation.current++;
+            clearInterval(timer);
+            window.removeEventListener('focus', update);
+            window.removeEventListener('care-changed', update);
+            document.removeEventListener('visibilitychange', update);
+            unsubscribe?.();
+        };
+    }, [refresh]);
+
+    async function change(operation: () => Promise<string>) {
+        if (mutating.current) return false;
+        mutating.current = true;
+        generation.current++;
+        setBusy(true);
+        setActionError('');
+        setMessage('');
+        let success = false;
+        try {
+            const message = await operation();
+            if (alive.current) setMessage(message);
+            success = true;
+        } catch (e) {
+            if (alive.current) setActionError((e as Error).message);
+        } finally {
+            mutating.current = false;
+            if (alive.current) setBusy(false);
+            window.dispatchEvent(new Event('care-changed'));
+        }
+        return success;
     }
-    return success;
-  }
-  const act = (id: string, action: CareAction, itemId = '') => {
-    // A click without a visible heart is ordinary petting, even if the server's
-    // hourly request becomes due between the last refresh and this click.
-    if (action === 'pet' && animals.find(a => a.ownedAnimalId === id)?.bubble !== 'PET') {
-      setMessage('쓰다듬었어요. 하트 말풍선이 있을 때 친밀도와 포인트를 받아요.');
-      return Promise.resolve(true);
-    }
-    return change(async () => {
-    const result = await auth<{ animals: CareAnimal[]; message: string }>('animal-care', { id, action, itemId });
-    if (alive.current) setAnimals(result.animals);
-    return result.message;
+
+    const act = (id: string, action: CareAction, itemId = '') => {
+        // A click without a visible heart is ordinary petting, even if the server's
+        // hourly request becomes due between the last refresh and this click.
+        if (action === 'pet' && animals.find(a => a.ownedAnimalId === id)?.bubble !== 'PET') {
+            setMessage('쓰다듬었어요. 하트 말풍선이 있을 때 친밀도와 포인트를 받아요.');
+            return Promise.resolve(true);
+        }
+        return change(async () => {
+            const result = await auth<{ animals: CareAnimal[]; message: string }>('animal-care', {id, action, itemId});
+            if (alive.current) setAnimals(result.animals);
+            return result.message;
+        });
+    };
+    const releaseAnimal = (id: string, reason: string) => change(async () => {
+        const result = await auth<{ message: string }>('release-animal', {id, reason});
+        if (alive.current) setAnimals(current => current.filter(animal => animal.ownedAnimalId !== id));
+        return result.message;
     });
-  };
-  const releaseAnimal = (id: string, reason: string) => change(async () => {
-    const result = await auth<{message: string}>('release-animal', {id, reason});
-    if (alive.current) setAnimals(current => current.filter(animal => animal.ownedAnimalId !== id));
-    return result.message;
-  });
-  const purchases = useRef(new Map<string, string>());
-  const nameAnimal = (id: string, name: string) => change(async () => {
-    const result = await auth<CareResult>('name-animal', { id, name });
-    if (alive.current) setAnimals(result.animals);
-    return result.message;
-  });
-  const receive = (result: CareResult) => {
-    generation.current++;
-    setAnimals(result.animals); setMessage(result.message);
-  };
-  const buy = (itemId: string) => change(async () => {
-    // Retain IDs after uncertain network results, making retries safe per item.
-    if (!purchases.current.has(itemId)) purchases.current.set(itemId, crypto.randomUUID());
-    const result = await auth<CareItem[]>('buy-care-item', { itemId, requestId: purchases.current.get(itemId)! });
-    purchases.current.delete(itemId);
-    if (alive.current) setItems(result);
-    return '아이템을 받았어요. 가방에 보관했어요.';
-  });
-  return { animals, items, capacity, loading, busy, error: actionError || error, message,
-    refresh: () => { setActionError(''); return refresh(); }, receive, act, buy, nameAnimal, releaseAnimal };
+    const purchases = useRef(new Map<string, string>());
+    const nameAnimal = (id: string, name: string) => change(async () => {
+        const result = await auth<CareResult>('name-animal', {id, name});
+        if (alive.current) setAnimals(result.animals);
+        return result.message;
+    });
+    const receive = (result: CareResult) => {
+        generation.current++;
+        setAnimals(result.animals);
+        setMessage(result.message);
+    };
+    const buy = (itemId: string) => change(async () => {
+        // Retain IDs after uncertain network results, making retries safe per item.
+        if (!purchases.current.has(itemId)) purchases.current.set(itemId, crypto.randomUUID());
+        const result = await auth<CareItem[]>('buy-care-item', {itemId, requestId: purchases.current.get(itemId)!});
+        purchases.current.delete(itemId);
+        if (alive.current) setItems(result);
+        return '아이템을 받았어요. 가방에 보관했어요.';
+    });
+    return {
+        animals, items, capacity, loading, busy, error: actionError || error, message,
+        refresh: () => {
+            setActionError('');
+            return refresh();
+        }, receive, act, buy, nameAnimal, releaseAnimal
+    };
 }
