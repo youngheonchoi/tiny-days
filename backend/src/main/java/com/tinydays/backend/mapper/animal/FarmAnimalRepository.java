@@ -3,11 +3,14 @@ package com.tinydays.backend.mapper.animal;
 import com.tinydays.backend.entity.animal.FarmAnimal;
 
 import java.util.*;
+
 import org.springframework.data.jpa.repository.JpaRepository;
 
-public interface FarmAnimalRepository extends JpaRepository<FarmAnimal,UUID> {
+public interface FarmAnimalRepository extends JpaRepository<FarmAnimal, UUID> {
     @org.springframework.data.jpa.repository.Query("select a from FarmAnimal a where a.farmId=:farmId and a.sheltered=false")
     List<FarmAnimal> findByFarmId(@org.springframework.data.repository.query.Param("farmId") UUID farmId);
-    boolean existsByFarmIdAndAnimalId(UUID farmId,UUID animalId);
+
+    boolean existsByFarmIdAndAnimalId(UUID farmId, UUID animalId);
+
     boolean existsByAnimalId(UUID animalId);
 }

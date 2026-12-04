@@ -2,6 +2,7 @@ package com.tinydays.backend.mapper.animal;
 
 import java.util.*;
 import java.time.*;
+
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -9,10 +10,12 @@ import org.springframework.stereotype.Repository;
 public class DailyShelterVisitorMapper {
     private final JdbcTemplate jdbc;
 
-    public DailyShelterVisitorMapper(JdbcTemplate jdbc) { this.jdbc = jdbc; }
+    public DailyShelterVisitorMapper(JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
+    }
 
     public List<UUID> visitorIds(UUID memberId, LocalDate visitDate) {
-        return jdbc.query("select animal_id from gm_shelter_daily_visitor where member_id=? and visit_date=? order by animal_id", (row,index)->row.getObject(1,UUID.class), memberId, visitDate);
+        return jdbc.query("select animal_id from gm_shelter_daily_visitor where member_id=? and visit_date=? order by animal_id", (row, index) -> row.getObject(1, UUID.class), memberId, visitDate);
     }
 
     public Integer dayCount(UUID memberId, LocalDate visitDate) {

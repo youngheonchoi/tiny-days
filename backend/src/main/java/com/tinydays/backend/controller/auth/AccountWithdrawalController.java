@@ -3,6 +3,7 @@ package com.tinydays.backend.controller.auth;
 import com.tinydays.backend.service.auth.AccountWithdrawalService;
 
 import java.util.UUID;
+
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
@@ -11,9 +12,12 @@ import org.springframework.web.bind.annotation.*;
 public class AccountWithdrawalController {
     private final AccountWithdrawalService service;
 
-    public AccountWithdrawalController(AccountWithdrawalService service) { this.service = service; }
+    public AccountWithdrawalController(AccountWithdrawalService service) {
+        this.service = service;
+    }
 
-    public record Request(String confirmation) {}
+    public record Request(String confirmation) {
+    }
 
     @PostMapping("/api/client/me/withdraw")
     public ResponseEntity<Void> withdraw(Authentication authentication, @RequestBody Request request) {

@@ -15,6 +15,7 @@ public class AdminErrorAdvice {
         model.addAttribute("message", "업로드 용량을 초과했습니다. 8MB 이하 PNG 파일로 다시 시도해주세요.");
         return "error";
     }
+
     @ExceptionHandler(StorageException.class)
     @ResponseStatus(HttpStatus.SERVICE_UNAVAILABLE)
     String storage(Model model) {

@@ -2,6 +2,7 @@ package com.tinydays.backend.mapper.auth;
 
 import java.util.*;
 import java.time.*;
+
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -9,7 +10,9 @@ import org.springframework.stereotype.Repository;
 public class AccountWithdrawalMapper {
     private final JdbcTemplate jdbc;
 
-    public AccountWithdrawalMapper(JdbcTemplate jdbc) { this.jdbc = jdbc; }
+    public AccountWithdrawalMapper(JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
+    }
 
     public int deleteVisitorDays(UUID memberId) {
         return jdbc.update("delete from gm_shelter_visitor_day where member_id=?", memberId);

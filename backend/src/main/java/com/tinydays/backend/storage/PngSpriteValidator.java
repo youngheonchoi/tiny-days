@@ -2,6 +2,7 @@ package com.tinydays.backend.storage;
 
 import org.springframework.stereotype.Component;
 import org.springframework.web.multipart.MultipartFile;
+
 import javax.imageio.ImageIO;
 import javax.imageio.stream.MemoryCacheImageInputStream;
 import java.io.*;
@@ -10,17 +11,21 @@ import java.util.*;
 @Component
 public class PngSpriteValidator {
     public static final int MAX_BYTES = 8 * 1024 * 1024;
+
     public Map<String, Object> validate(MultipartFile file, int frameWidth, int frameHeight, int frameCount) {
-        if (file == null || file.isEmpty() || file.getSize() > MAX_BYTES) throw new IllegalArgumentException("8MB 이하 PNG 파일을 선택해주세요.");
+        if (file == null || file.isEmpty() || file.getSize() > MAX_BYTES)
+            throw new IllegalArgumentException("8MB 이하 PNG 파일을 선택해주세요.");
         try (var input = new MemoryCacheImageInputStream(file.getInputStream())) {
             var readers = ImageIO.getImageReaders(input);
             if (!readers.hasNext()) throw new IllegalArgumentException("PNG 이미지 파일만 등록할 수 있습니다.");
             var reader = readers.next();
             try {
-                if (!reader.getFormatName().equalsIgnoreCase("png")) throw new IllegalArgumentException("PNG 이미지 파일만 등록할 수 있습니다.");
+                if (!reader.getFormatName().equalsIgnoreCase("png"))
+                    throw new IllegalArgumentException("PNG 이미지 파일만 등록할 수 있습니다.");
                 reader.setInput(input, true, true);
                 int width = reader.getWidth(0), height = reader.getHeight(0);
-                if (width < 1 || height < 1 || width > 4096 || height > 4096) throw new IllegalArgumentException("이미지 가로·세로는 최대 4096px입니다.");
+                if (width < 1 || height < 1 || width > 4096 || height > 4096)
+                    throw new IllegalArgumentException("이미지 가로·세로는 최대 4096px입니다.");
                 if (frameWidth < 1 || frameHeight < 1 || frameWidth > 2048 || frameHeight > 2048
                         || frameCount < 1 || frameCount > 256 || width % frameWidth != 0 || height % frameHeight != 0
                         || frameCount > (width / frameWidth) * (height / frameHeight)) {
@@ -32,7 +37,11 @@ public class PngSpriteValidator {
                 byte[] bytes = output.toByteArray();
                 if (bytes.length > MAX_BYTES) throw new IllegalArgumentException("변환된 PNG 파일은 8MB 이하여야 합니다.");
                 return Map.of("width", width, "height", height, "bytes", bytes);
-            } finally { reader.dispose(); }
-        } catch (IOException exception) { throw new IllegalArgumentException("PNG 파일을 읽지 못했습니다. 정상적인 파일인지 확인해주세요."); }
+            } finally {
+                reader.dispose();
+            }
+        } catch (IOException exception) {
+            throw new IllegalArgumentException("PNG 파일을 읽지 못했습니다. 정상적인 파일인지 확인해주세요.");
+        }
     }
 }

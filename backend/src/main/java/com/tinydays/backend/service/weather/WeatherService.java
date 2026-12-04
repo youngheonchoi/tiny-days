@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.*;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
+
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -37,7 +38,8 @@ public class WeatherService {
         this.clock = clock;
     }
 
-    public record Weather(String mode, Instant observedAt, Instant nextRefreshAt) {}
+    public record Weather(String mode, Instant observedAt, Instant nextRefreshAt) {
+    }
 
     // Serialize requests so concurrent clients share one upstream fetch per server instance.
     public synchronized Weather current() {
@@ -51,11 +53,11 @@ public class WeatherService {
         nextAttemptAt = now.plus(Duration.ofMinutes(10));
         try {
             String query = "?serviceKey=" + URLEncoder.encode(serviceKey, StandardCharsets.UTF_8)
-                + "&dataType=JSON&pageNo=1&numOfRows=100&nx=60&ny=127&base_date="
-                + base.toLocalDate().format(DateTimeFormatter.BASIC_ISO_DATE)
-                + "&base_time=" + base.format(DateTimeFormatter.ofPattern("HHmm"));
+                    + "&dataType=JSON&pageNo=1&numOfRows=100&nx=60&ny=127&base_date="
+                    + base.toLocalDate().format(DateTimeFormatter.BASIC_ISO_DATE)
+                    + "&base_time=" + base.format(DateTimeFormatter.ofPattern("HHmm"));
             var request = HttpRequest.newBuilder(URI.create(ENDPOINT + query))
-                .timeout(Duration.ofSeconds(8)).GET().build();
+                    .timeout(Duration.ofSeconds(8)).GET().build();
             var response = client.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
             if (response.statusCode() != 200) return snapshot(now);
             var root = json.readTree(response.body()).path("response");
