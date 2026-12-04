@@ -1,12 +1,42 @@
 package com.tinydays.backend;
 
-import com.tinydays.backend.admin.*;
-import com.tinydays.backend.animal.*;
-import com.tinydays.backend.storage.*;
-import com.tinydays.backend.world.*;
-import com.tinydays.backend.member.*;
-import com.tinydays.backend.auth.*;
-import com.tinydays.backend.farm.*;
+import com.tinydays.backend.dto.animal.ShelterIntakeDtos;
+
+import com.tinydays.backend.entity.admin.AdminAccount;
+import com.tinydays.backend.entity.animal.Animal;
+import com.tinydays.backend.entity.animal.AnimalAction;
+import com.tinydays.backend.entity.animal.AnimalAsset;
+import com.tinydays.backend.entity.animal.FarmAnimal;
+import com.tinydays.backend.entity.farm.Farm;
+import com.tinydays.backend.entity.farm.FarmGrade;
+import com.tinydays.backend.entity.farm.FarmInventoryItem;
+import com.tinydays.backend.entity.member.Member;
+import com.tinydays.backend.entity.world.WorldAsset;
+import com.tinydays.backend.mapper.admin.AdminAccountRepository;
+import com.tinydays.backend.mapper.animal.AnimalAssetRepository;
+import com.tinydays.backend.mapper.animal.AnimalRepository;
+import com.tinydays.backend.mapper.animal.FarmAnimalRepository;
+import com.tinydays.backend.mapper.auth.ClientSessionRepository;
+import com.tinydays.backend.mapper.auth.MemberSocialRepository;
+import com.tinydays.backend.mapper.farm.DecorationPlacementRepository;
+import com.tinydays.backend.mapper.farm.FarmInventoryRepository;
+import com.tinydays.backend.mapper.farm.FarmRepository;
+import com.tinydays.backend.mapper.member.MemberRepository;
+import com.tinydays.backend.mapper.world.WorldAssetRepository;
+import com.tinydays.backend.scheduler.AnimalCareClock;
+import com.tinydays.backend.service.admin.AdminAccountService;
+import com.tinydays.backend.service.animal.AnimalCareService;
+import com.tinydays.backend.service.animal.AnimalService;
+import com.tinydays.backend.service.animal.AnimalShelterService;
+import com.tinydays.backend.service.animal.DailyShelterVisitorService;
+import com.tinydays.backend.service.animal.ShelterIntakeService;
+import com.tinydays.backend.service.auth.ClientAccountService;
+import com.tinydays.backend.service.auth.DesktopLoginService;
+import com.tinydays.backend.service.farm.DecorationService;
+import com.tinydays.backend.service.world.WorldAssetService;
+import com.tinydays.backend.storage.AnimalAssetStorage;
+import com.tinydays.backend.storage.StorageException;
+
 import org.springframework.security.oauth2.core.oidc.OidcIdToken;
 import org.springframework.security.oauth2.core.oidc.user.*;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -57,7 +87,7 @@ class AdminIntegrationTests {
     @Autowired ClientSessionRepository clientSessions;
     @Autowired MemberSocialRepository socials;
     @Autowired FarmRepository farms;
-    @Autowired com.tinydays.backend.farm.FarmGiftService gifts;
+    @Autowired com.tinydays.backend.service.farm.FarmGiftService gifts;
     @Autowired FarmInventoryRepository tileInventory;
     @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
     @Autowired DecorationService decorations;
@@ -471,7 +501,7 @@ class AdminIntegrationTests {
         jdbc.update("update gm_shelter_intake set published=true");
         var first=intake.list(f.member(),0);
         assertThat(first).hasSize(3);
-        assertThat(first.stream().map(ShelterIntakeService.Entry::intakeId).distinct()).hasSize(3);
+        assertThat(first.stream().map(ShelterIntakeDtos.Entry::intakeId).distinct()).hasSize(3);
         assertThat(intake.list(f.member(),0)).isEqualTo(first);
         var extra=ownedAnimals.saveAndFlush(new FarmAnimal(f.farm(),f.animal()));
         intake.release(f.member(),extra.getId(),"다음 주기 후보");
@@ -556,7 +586,7 @@ class AdminIntegrationTests {
         assertThat(second.canAdopt()).isFalse();
         assertThat(intakeService.state(f.member())).isEqualTo(first);
         assertThat(intakeService.list(other,0)).isEqualTo(second.entries());
-        UUID otherOnly=second.entries().stream().map(ShelterIntakeService.Entry::intakeId)
+        UUID otherOnly=second.entries().stream().map(ShelterIntakeDtos.Entry::intakeId)
             .filter(id->!id.equals(first.entries().getFirst().intakeId())).findFirst().orElseThrow();
         assertThatThrownBy(()->intakeService.adopt(f.member(),otherOnly)).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
         mvc.perform(get("/api/client/shelter/intakes").header("Authorization","Bearer "+f.token()))
@@ -1425,7 +1455,7 @@ class AdminIntegrationTests {
         assertThatThrownBy(()->care.act(f.member(),f.owned(),"heal",null)).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
         assertThat(farms.findById(f.farm()).orElseThrow().getExperiencePoints()).isEqualTo(100);
     }
-    private com.tinydays.backend.farm.FarmGiftService.State readyGift(CareFixture f) {
+    private com.tinydays.backend.service.farm.FarmGiftService.State readyGift(CareFixture f) {
         gifts.visit(f.member());
         jdbc.update("update gm_farm_gift set active_seconds=1799,last_visit_dtm=? where farm_id=?",Instant.now().minusSeconds(2),f.farm());
         return gifts.visit(f.member());
@@ -1782,7 +1812,7 @@ class AdminIntegrationTests {
         } finally { jdbc.execute("drop table withdrawal_test_guard"); }
     }
 
-    @Autowired com.tinydays.backend.board.BoardService board;
+    @Autowired com.tinydays.backend.service.board.BoardService board;
     @Test void boardAdminCrudRequiresAdminAndCsrfAndUsesRadioCategories() throws Exception {
         mvc.perform(get("/admin/board")).andExpect(status().is3xxRedirection());
         mvc.perform(get("/admin/board/new").with(user(LOGIN).roles("ADMIN"))).andExpect(status().isOk())

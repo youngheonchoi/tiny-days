@@ -4,6 +4,8 @@
 
 ## 삭제
 
+백엔드는 `controller/auth/AccountWithdrawalController`가 인증된 회원 ID와 확인 문구를 `service/auth/AccountWithdrawalService`에 전달하고, `mapper/auth/AccountWithdrawalMapper`가 SQL을 실행한다. 회원 잠금과 전체 삭제 순서는 서비스의 단일 `@Transactional` 메서드에서 관리한다. 이 구조 정리로 추가된 개인 테이블·참조는 없으며 아래 삭제·익명화·보존 분류를 그대로 적용한다.
+
 회원 정보·Google 연결·전체 로그인 세션과 농장을 삭제한다. 농장의 FK cascade로 보유 동물·가방·장식 배치·구매 기록·입양 기록·도감이 삭제된다. 동물 성장 기록은 보호소 동물 분리 전에 삭제한다. 회원 잠금과 단일 트랜잭션으로 중간 실패 시 전체 롤백한다. 공용 에셋과 관리자 설정·다른 회원 정보는 삭제하지 않는다.
 
 ## 보호소
@@ -41,3 +43,5 @@ V33의 gm_farm_animal.daily_state_check_dtm은 개인 돌봄 시각으로, 소�
 V34의 gm_farm_gift는 농장 소유 개인 데이터로 **삭제**한다. 대기 선물·일일 수령 수·접속 누적·마지막 수령 ID는 모두 farm_id의 ON DELETE CASCADE로 농장과 함께 삭제한다. 포인트 지급과 선물 수령은 농장 변경과 동일한 회원 잠금·단일 트랜잭션 안에서 수행한다. 실패 시 둘 다 롤백하고, 다른 회원의 선물·포인트는 보존한다. 농장 없는 계정에는 선물 행을 만들지 않으며 재가입 시 선물·진행도를 이어받지 않는다. 보호소 동물·공용 카탈로그에는 연결하지 않는다.
 
 V35의 gm_farm_gift.pending_expires_dtm은 농장 선물 소유 개인 데이터로 **삭제**한다. 기존 농장 FK cascade와 동일 트랜잭션 삭제로 만료 시각도 함께 제거하며, 공용 선물 이미지(src/assets/gift.png)는 **유지**한다. 새 FK·외부 연동은 없고 다른 회원의 선물은 변경하지 않는다.
+
+선물 시각 저장은 PostgreSQL JDBC가 지원하는 Timestamp로 변환한다. 스키마·소유 관계·회원 잠금·트랜잭션 경계는 동일하며, 방문 시각과 만료 시각은 탈퇴 시 기존 농장 FK cascade로 함께 삭제한다.

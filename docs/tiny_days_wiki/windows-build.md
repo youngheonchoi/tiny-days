@@ -54,6 +54,7 @@ Electron의 기본 API 주소는 `http://localhost:8080/api/client`다. 현재 �
 
 ```powershell
 Set-Location D:\cyh\tiny-days\backend
+$env:SPRING_PROFILES_ACTIVE = 'local'
 .\gradlew.bat bootRun
 ```
 

@@ -2,17 +2,36 @@
 
 Java 21 · Spring Boot 4.2.0 · JPA · Flyway · Thymeleaf. Administrator pages follow the layout of `D:\cyh\mokdo_admin`: a plain white workspace, left navigation, searchable tables and edit forms.
 
+## Java package layout
+
+Under `src/main/java/com/tinydays/backend`, files are grouped by role, with feature subpackages such as `animal`, `farm`, and `auth`:
+
+| Package | Responsibility |
+| --- | --- |
+| `controller` | HTTP mappings, request/response handling, view models and controller advice |
+| `service` | Business rules, transaction boundaries, ownership checks and member locks |
+| `mapper` | JDBC SQL, result mapping and Spring Data JPA repositories, including JPQL queries |
+| `scheduler` | Scheduled jobs; `AnimalCareClock` delegates state changes to the service |
+| `entity` | JPA entities and domain enums |
+| `dto` | Shared query results and API data types |
+| `config` | Spring configuration and administrator bootstrap |
+| `security` | Authentication filters |
+| `storage` | Object storage and image validation |
+| `util` | Shared parsing and form helpers |
+
+JPA repositories retain their `Repository` names inside `mapper`; this organization does not introduce MyBatis. SQL belongs in `mapper`, and transactions coordinating multiple queries belong in `service`. Existing endpoints, schema, feeding timers and scheduler intervals are preserved.
+
 ## Start
 
 1. Use JDK 21 for both Project SDK and Gradle JVM. The system terminal may still point to Java 8.
 2. Set `DB_PASSWORD`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` in the IDE run configuration/process environment. Set `AWS_ENDPOINT_URL_S3`, `AWS_REGION`, and `S3_BUCKET` if different from the provided defaults. The `.env.example` file is documentation; Spring does not automatically load `.env`.
 3. Log in using a registered, active administrator account. Additional administrators can be created under **관리자 관리 → 관리자 등록**. Real accounts use 3–50 lowercase letters, digits, dots, underscores or hyphens; passwords require at least 12 characters and at most 72 UTF-8 bytes. There are no hardcoded/default credentials or public administrator registration. Optional `ADMIN_LOGIN_ID`, `ADMIN_PASSWORD`, `ADMIN_NAME` environment bootstrap is available only for an empty administrator table and never resets existing accounts.
-4. Run `./gradlew bootRun` (Windows: `.\gradlew.bat bootRun`) or run `BackendApplication` from the IDE.
+4. Set `SPRING_PROFILES_ACTIVE=local` (or activate `local` in the IDE). Run `./gradlew bootRun` (Windows: `.\gradlew.bat bootRun`) or run `BackendApplication` from the IDE.
 5. Open http://localhost:8080/admin/login and log in using the administrator credentials above.
 
 Flyway creates all five tables (`ad_admin`, `gm_animal`, `gm_animal_asset`, `gm_world_asset`, `mb_member`) with the single `V1__create_admin_and_animal_assets.sql` migration at startup. V2 was merged into V1 at the owner's request because production migrations have not been run. After V1 was applied, `V2__create_member_login_and_farm.sql` adds `mb_member_social`, `mb_member_session` and `gm_farm` for Google login and first-login farm naming. No database reset or Flyway repair is performed. JPA only validates the schema (`ddl-auto=validate`). Do not change an already-applied migration; add a new versioned SQL migration. Flyway clean is disabled. Use a separate local/test database for tests.
 
-The default JDBC URL uses the direct Neon endpoint and `DB_PASSWORD`. Optionally override `DB_JDBC_URL` and `DB_USERNAME`. Do not put the literal text `{환경변수 : DB_PASSWORD}` in a URL; supply the password as a separate environment variable. `DATABASE_URL` / `DATABASE_URL_POOLED` in PostgreSQL URI form are not automatically used by this configuration. Using the direct connection for migrations avoids transaction-pooler limitations.
+The `local` profile default JDBC URL uses the direct Neon endpoint and `DB_PASSWORD`. Optionally override `DB_JDBC_URL` and `DB_USERNAME`. Do not put the literal text `{환경변수 : DB_PASSWORD}` in a URL; supply the password as a separate environment variable. `DATABASE_URL` / `DATABASE_URL_POOLED` in PostgreSQL URI form are not automatically used by this configuration. Using the direct connection for migrations avoids transaction-pooler limitations.
 
 ## Admin features
 
@@ -69,3 +88,24 @@ V21 removes legacy food catalog entries, inventory, purchase history, and the fo
 ## 게시판
 
 V25에서 공용 gm_board_post 테이블을 생성한다. 관리자 /admin/board에서 공지사항·이벤트·업데이트·일반 라디오 분류, 제목(120자)·본문(10,000자)·공개 여부를 등록/수정하고 삭제한다. 수정/삭제는 version으로 동시 수정 충돌을 확인한다. GET /api/client/posts?page=0은 공개 글을 최신순 페이지당 7개로 반환하고 GET /api/client/posts/{id}는 공개 본문만 제공한다. 본문은 HTML 실행 없이 일반 텍스트와 줄바꿈으로 표시한다. 공용 게시물은 회원탈퇴 시 보존한다. 앱 대시보드 첫 카드에 목록과 이전/다음 페이지 버튼, 상세 모달을 제공한다.
+
+## Environment profiles
+
+There is no shared application.properties. Each main profile contains complete settings:
+
+- local: existing Neon development defaults, localhost callback/origins, optional secure cookies.
+- dev: deployed beta environment; explicit database, storage, OAuth client ID/callback and origins; secure cookies required.
+- prod: production; the same explicit settings and secure cookies. Supply separate environment values and databases for dev and prod.
+
+Select the profile explicitly; there is no default profile. In PowerShell:
+
+```powershell
+$env:SPRING_PROFILES_ACTIVE = 'local'
+.\gradlew.bat bootRun
+```
+
+For deployment set SPRING_PROFILES_ACTIVE=dev or prod in the process/container environment. Set DB_JDBC_URL, DB_USERNAME, DB_PASSWORD, AWS_ENDPOINT_URL_S3, AWS_REGION, S3_BUCKET, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REDIRECT_URI and CLIENT_ORIGINS. Spring does not load .env automatically.
+
+The test profile has complete isolated H2/mock-storage settings. Run tests without activating local/dev/prod.
+
+Withdrawal review: this split adds no tables, member references or storage objects and changes no deletion, anonymization or retention behavior. Existing withdrawal regression tests remain applicable. Any later database or asset migration must preserve current deletion state.

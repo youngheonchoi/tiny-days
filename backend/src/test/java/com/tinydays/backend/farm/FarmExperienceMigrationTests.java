@@ -1,5 +1,7 @@
 package com.tinydays.backend.farm;
 
+import com.tinydays.backend.entity.farm.FarmGrade;
+
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.UUID;

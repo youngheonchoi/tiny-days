@@ -1,5 +1,8 @@
 package com.tinydays.backend.farm;
 
+import com.tinydays.backend.entity.farm.Farm;
+import com.tinydays.backend.entity.farm.FarmGrade;
+
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
