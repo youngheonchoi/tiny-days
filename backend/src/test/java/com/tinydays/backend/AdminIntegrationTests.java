@@ -1885,6 +1885,29 @@ class AdminIntegrationTests {
         assertThatThrownBy(()->shelter.adopt(member,notSelected)).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
     }
 
+    @Test void intakeAdoptionReturnsCapacityReasonAndLeavesAnimalAvailableAfterRejection() throws Exception {
+        var donor=careFixture();
+        intakeService.release(donor.member(),donor.owned(),"새 가족");
+        jdbc.update("update gm_shelter_intake set published=true,reg_dtm=?",Instant.now().minusSeconds(86400));
+        UUID member=clientAccounts.googleLogin(googleUser("capacity-adopter","capacity-adopter@example.com",true));
+        clientAccounts.createFarm(member,Map.of("name","한도입양농장"));
+        UUID farm=farms.findByMemberId(member).orElseThrow().getId();
+        String token=clientAccounts.issueSession(member);
+        jdbc.update("update gm_farm set grade='SPROUT' where farm_id=?",farm);
+        for(int n=0;n<6;n++) ownedAnimals.saveAndFlush(new FarmAnimal(farm,donor.animal()));
+        UUID intake=intakeService.state(member).entries().getFirst().intakeId();
+        String route="/api/client/shelter/intakes/"+intake+"/adopt";
+        mvc.perform(post(route).header("Authorization","Bearer "+token))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.message").value("새싹 등급은 동물을 6마리까지 보유할 수 있어요. 등급을 올리거나 보호소로 보내 자리를 마련해주세요."));
+        assertThat(ownedAnimals.findByFarmId(farm)).hasSize(6);
+        assertThat(jdbc.queryForObject("select adopted_dtm from gm_shelter_intake where intake_id=?",java.sql.Timestamp.class,intake)).isNull();
+        assertThat(jdbc.queryForObject("select count(*) from gm_shelter_intake_adoption where farm_id=?",Integer.class,farm)).isZero();
+        intakeService.release(member,ownedAnimals.findByFarmId(farm).getFirst().getId(),"자리 마련");
+        mvc.perform(post(route).header("Authorization","Bearer "+token)).andExpect(status().isOk());
+        assertThat(ownedAnimals.findByFarmId(farm)).hasSize(6);
+    }
+
     @Test void intakeAdoptionIsLimitedPerDayAndPreservesTransferredAnimalsThroughWithdrawal() throws Exception {
         var donor=careFixture();
         for(int n=0;n<5;n++) { var a=ownedAnimals.saveAndFlush(new FarmAnimal(donor.farm(),donor.animal())); intakeService.release(donor.member(),a.getId(),"새 가족"); }
@@ -1897,6 +1920,8 @@ class AdminIntegrationTests {
         mvc.perform(post("/api/client/shelter/intakes/"+first+"/adopt").header("Authorization","Bearer "+token)).andExpect(status().isOk()).andExpect(jsonPath("$.canAdopt").value(false));
         intakeService.adopt(member,first); assertThat(care.list(member)).hasSize(1);
         assertThatThrownBy(()->intakeService.adopt(member,second)).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        mvc.perform(post("/api/client/shelter/intakes/"+second+"/adopt").header("Authorization","Bearer "+token))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.message").value("새 가족을 기다리는 동물은 하루 한 마리만 데려갈 수 있어요."));
         UUID other=clientAccounts.googleLogin(googleUser("other-intake-adopter","other-intake-adopter@example.com",true)); clientAccounts.createFarm(other,Map.of("name","또입양농장"));
         assertThatThrownBy(()->intakeService.adopt(other,first)).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
         jdbc.update("insert into gm_shelter_intake_day(member_id,visit_date) select ?,visit_date from gm_shelter_intake_day where member_id=?",other,member);

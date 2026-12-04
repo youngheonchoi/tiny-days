@@ -104,8 +104,9 @@ public class ShelterIntakeService {
         var source = owned.findById((UUID) records.getFirst().get("farm_animal_id")).orElseThrow();
         if (!source.isSheltered() || !mapper.animalActive(source.getAnimalId()))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "지금은 데려갈 수 없는 동물이에요.");
-        if (owned.findByFarmId(farm.getId()).size() >= farm.getGrade().getAnimalCapacity())
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "동물 보유 한도에 도달했어요.");
+        int capacity = farm.getGrade().getAnimalCapacity();
+        if (owned.findByFarmId(farm.getId()).size() >= capacity)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, farm.getGrade().getDisplayName() + " 등급은 동물을 " + capacity + "마리까지 보유할 수 있어요. 등급을 올리거나 보호소로 보내 자리를 마련해주세요.");
         var adopted = new FarmAnimal(farm.getId(), source.getAnimalId());
         if (source.getCustomName() != null) adopted.setCustomName(source.getCustomName());
         owned.saveAndFlush(adopted);

@@ -2,6 +2,7 @@ import {useEffect, useRef, useState} from 'react';
 import {auth} from '../api/auth';
 import AnimalCard from './AnimalCard';
 import ShelterIntakes from './ShelterIntakes';
+import Toast from './Toast';
 import todayImage from '../assets/shelter-today.png';
 import familyImage from '../assets/shelter-family.png';
 import type {Animal} from './AnimalCard';
@@ -17,6 +18,7 @@ export default function AnimalShelter({hasFarm, onRequireFarm, onAdopted}: {
     const [showIntakes, setShowIntakes] = useState(false);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
+    const [adoptionError, setAdoptionError] = useState('');
     const [retry, setRetry] = useState(0);
     const [adopting, setAdopting] = useState<string | null>(null);
     const adoptingRef = useRef(false);
@@ -69,12 +71,12 @@ export default function AnimalShelter({hasFarm, onRequireFarm, onAdopted}: {
         if (adoptingRef.current || animal.owned) return;
         adoptingRef.current = true;
         setAdopting(animal.id);
-        setError('');
+        setAdoptionError('');
         try {
             await auth('adopt-animal', {id: animal.id});
             if (mounted.current) onAdopted();
         } catch (error) {
-            if (mounted.current) setError((error as Error).message);
+            if (mounted.current) setAdoptionError((error as Error).message);
         } finally {
             adoptingRef.current = false;
             if (mounted.current) setAdopting(null);
@@ -95,6 +97,7 @@ export default function AnimalShelter({hasFarm, onRequireFarm, onAdopted}: {
                 src={familyImage} alt=""/></button>
     </section>;
     return <section className="animal-shelter">
+        <Toast message={adoptionError}/>
         <div className="shelter-list-heading">
             <button className="text-button" type="button" onClick={() => setShowToday(false)}>← 돌아가기</button>
             <h2 id="shelter-today-title">오늘 온 동물</h2>
