@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="바탕화면 한켠에서 만나는 작은 농장, Tiny Days. 동물들과 인사를 나누고, 돌보고, 나만의 농장을 꾸미며 소소한 일상을 함께해요.">
+    <meta name="theme-color" content="#f9f8f0">
+    <meta property="og:title" content="Tiny Days · 작은 농장, 다정한 하루">
+    <meta property="og:description" content="당신의 바탕화면에 작은 일상이 자라나요. 동물들과 함께하는 데스크톱 농장, Tiny Days.">
+    <meta property="og:type" content="website">
+    <title>Tiny Days · 작은 농장, 다정한 하루</title>
+    <link rel="icon" type="image/png" th:href="@{/website/images/sprout.png}">
+    <link rel="stylesheet" th:href="@{/website/website.css}">
+</head>
+<body>
+<a class="skip-link" href="#main">본문으로 바로가기</a>
+<header class="site-header">
+    <div class="header-inner">
+        <a class="brand" th:href="@{/}" aria-label="Tiny Days 처음으로">
+            <img th:src="@{/website/images/logo.png}" alt="Tiny Days" width="2146" height="736">
+        </a>
+    </div>
+</header>
+<main id="main">
+    <section class="hero" aria-labelledby="hero-title">
+        <div class="hero-copy">
+            <h1 id="hero-title">당신의 바탕화면에<br><span>작은 일상이 자라나요</span></h1>
+            <p class="hero-description">열심히 보내는 하루 한켠에, 쉬어갈 작은 농장 하나<br> 귀여운 동물들과 나누는 소소한 순간을 만나보세요</p>
+            <a class="primary-link" th:href="@{/website/downloads/Tiny-Days-Setup.exe}" download="Tiny-Days-Setup.exe">Windows용 설치 파일 다운로드</a>
+        </div>
+        <figure class="hero-landscape">
+            <img th:src="@{/website/images/morning.png}" alt="햇살 가득한 초록 농장에서 쉬고 있는 소와 닭, 병아리" width="2907" height="541" fetchpriority="high">
+            <figcaption>평범한 하루에도, 작고 귀여운 행복은 있으니까요</figcaption>
+        </figure>
+    </section>
+
+    <section id="little-days" class="little-days section-wrap" aria-labelledby="days-title">
+        <div class="section-heading">
+            <h2 id="days-title">별일 없는 날도<br>함께라서 특별하게</h2>
+            <p>잠깐 눈을 돌리면 만날 수 있는 친구들<br>거창한 계획 없이, 오늘도 가볍게 안부를 나눠요</p>
+        </div>
+        <div class="daily-details">
+            <article>
+                <span class="detail-mark" aria-hidden="true">✳</span>
+                <div><h3>바탕화면 한켠의 작은 농장</h3><p>일을 하다가도, 잠깐 쉬는 시간에도<br> 내 화면 위에서 동물들의 일상이 이어져요</p></div>
+            </article>
+            <article>
+                <span class="detail-mark" aria-hidden="true">♡</span>
+                <div><h3>먹이를 주고, 마음을 나누고</h3><p>배고픈 친구에게 먹이를 주고 다정하게 쓰다듬어요<br> 작은 보살핌이 쌓여 서로에게 가까워져요</p></div>
+            </article>
+            <article>
+                <span class="detail-mark" aria-hidden="true">❋</span>
+                <div><h3>내 취향으로 채우는 공간</h3><p>마음에 드는 바닥과 장식으로 농장을 꾸며요<br> 조금씩 채워가다 보면 어느새 나다운 풍경이 돼요</p></div>
+            </article>
+        </div>
+    </section>
+
+    <section id="together" class="together" aria-labelledby="together-title">
+        <div class="section-wrap">
+            <div class="together-heading">
+                <div><h2 id="together-title">처음 만난 친구가<br>소중한 가족이 되기까지</h2></div>
+                <p>보호소에서 시작되는 새로운 인연<br> 동물마다 다른 매력을 발견하고,<br> 우리만의 이야기를 만들어가요</p>
+            </div>
+            <figure class="shelter-picture">
+                <img th:src="@{/website/images/shelter.png}" alt="동물 보호소 앞에서 새 가족을 기다리는 강아지, 고양이, 토끼와 고슴도치" width="2907" height="541" loading="lazy">
+            </figure>
+            <div class="family-stories">
+                <article><p class="story-label">반가운 만남</p><h3>오늘은 누가 왔을까요?</h3><p>보호소를 찾아온 동물들을 만나고,<br> 함께하고 싶은 친구를 농장으로 데려와요</p></article>
+                <article><p class="story-label">다정한 돌봄</p><h3>이름을 불러주세요</h3><p>나만의 이름을 지어주고 건강을 살펴요<br> 매일의 작은 관심으로 추억이 쌓여요</p></article>
+                <article><p class="story-label">함께하는 성장</p><h3>조금씩, 더 가까이</h3><p>친밀도를 쌓으며 동물의 성장을 지켜보고,<br> 도감에 새로운 만남을 기록해요</p></article>
+            </div>
+        </div>
+    </section>
+
+    <section class="closing" aria-labelledby="closing-title">
+        <img th:src="@{/website/images/sprout.png}" alt="" width="96" height="96" loading="lazy">
+        <h2 id="closing-title">작은 행복이 자라는 곳,<br>Tiny Days</h2>
+        <p>오늘도 당신의 하루가 조금 더 다정해지기를</p>
+    </section>
+</main>
+<footer class="site-footer"><div class="footer-inner"><a th:href="@{/}" class="footer-brand">Tiny Days</a><p>작은 농장, 다정한 하루</p><span>© Tiny Days</span></div></footer>
+</body>
+</html>

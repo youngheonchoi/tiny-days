@@ -259,6 +259,49 @@ class AdminIntegrationTests {
         return id;
     }
 
+    @Test void websiteIsPublicWhileAdminAndClientDataRemainProtected() throws Exception {
+        mvc.perform(get("/")).andExpect(status().isOk()).andExpect(view().name("website/index"))
+            .andExpect(content().string(containsString("당신의 바탕화면에")))
+            .andExpect(content().string(containsString("/website/website.css")))
+            .andExpect(content().string(containsString("href=\"/website/downloads/Tiny-Days-Setup.exe\"")))
+            .andExpect(content().string(containsString("download=\"Tiny-Days-Setup.exe\"")));
+        mvc.perform(get("/website/website.css")).andExpect(status().isOk());
+        for(String image:List.of("logo.png","morning.png","shelter.png","sprout.png"))
+            mvc.perform(get("/website/images/"+image)).andExpect(status().isOk()).andExpect(content().contentType("image/png"));
+        mvc.perform(get("/admin")).andExpect(status().is3xxRedirection());
+        mvc.perform(get("/admin/animals")).andExpect(status().is3xxRedirection());
+        mvc.perform(get("/api/client/me")).andExpect(status().isUnauthorized());
+    }
+
+    @Test void websiteRejectsPathTraversalForAnonymousAndAdminRequests() throws Exception {
+        var paths=List.of(
+            "/website/downloads/../../application-test.properties",
+            "/website/downloads/../../../application-test.properties",
+            "/website/downloads/../images/logo.png",
+            "/website/downloads/%2e%2e/%2e%2e/application-test.properties",
+            "/website/downloads/%2E%2E%2F%2E%2E%2Fapplication-test.properties",
+            "/website/downloads/..%2f..%2fapplication-test.properties",
+            "/website/downloads/%252e%252e%252fapplication-test.properties",
+            "/website/downloads/..%5c..%5capplication-test.properties",
+            "/website/downloads/..;/../application-test.properties",
+            "/website/downloads/Tiny-Days-Setup.exe/..",
+            "/website/downloads/%00/application-test.properties"
+        );
+        for(String path:paths) {
+            // A URI preserves the attack's percent escapes instead of encoding them again.
+            mvc.perform(get(java.net.URI.create(path))).andExpect(status().isBadRequest());
+            mvc.perform(get(java.net.URI.create(path)).with(user(LOGIN).roles("ADMIN")))
+                .andExpect(status().isBadRequest());
+        }
+        for(String path:List.of("/website/", "/website/images/", "/website/downloads/", "/website/downloads/missing.exe")) {
+            mvc.perform(get(path)).andExpect(status().is3xxRedirection());
+            mvc.perform(get(path).with(user(LOGIN).roles("ADMIN"))).andExpect(status().isForbidden());
+        }
+        // A browser may normalize ../ before sending it; the resulting URL is still protected.
+        mvc.perform(get("/application-test.properties").with(user(LOGIN).roles("ADMIN")))
+            .andExpect(status().isForbidden());
+    }
+
     @Test void loginAndEmptyDashboardRender() throws Exception {
         mvc.perform(get("/admin/login")).andExpect(status().isOk()).andExpect(content().string(containsString("관리자 로그인")));
         var login = mvc.perform(formLogin("/admin/login").user("loginId", LOGIN).password(PASSWORD))

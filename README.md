@@ -48,6 +48,10 @@ The server should own animal ownership, inventory, money, growth, transaction ru
 
 ## Build distribution
 
+The public introduction page is served at `/` by Spring Boot using `templates/website/index.html` and the self-contained assets in `static/website/`. It ships with the backend; no separate frontend build is required. The existing administrator pages remain at `/admin` and require administrator login. Its Windows download button serves `/website/downloads/Tiny-Days-Setup.exe` without login.
+
+Run `npm run dist:win`, then `node scripts/prepare-website-installer.cjs` before building/deploying the backend. The copy script places the current version's NSIS installer in `backend/src/main/resources/static/website/downloads/` and verifies its checksum. Generated EXE files are excluded from Git, so repeat this step on the packaging machine for each release. The backend build includes the prepared installer. There is no upload or release-management UI. Until a production API URL is configured in the packaged app, the installer connects to `http://localhost:8080/api/client`.
+
 Only `dist/`, `electron/`, and `package.json` are included in the installer; `backend/` and environment files are excluded. Deploy Spring Boot and the database separately. Before public distribution, configure a proper app icon, publisher/signing identity, production API/CSP, and update delivery.
 
 ## Dependency maintenance

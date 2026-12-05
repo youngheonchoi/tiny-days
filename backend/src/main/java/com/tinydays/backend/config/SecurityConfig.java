@@ -40,8 +40,12 @@ public class SecurityConfig {
         provider.setPasswordEncoder(encoder);
         http.authenticationProvider(provider)
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/admin/login", "/css/admin.css", "/js/admin.js", "/error").permitAll()
-                        .requestMatchers("/", "/admin", "/admin/**").hasRole("ADMIN")
+                        .requestMatchers("/", "/website/website.css",
+                                "/website/images/logo.png", "/website/images/morning.png",
+                                "/website/images/shelter.png", "/website/images/sprout.png",
+                                "/website/downloads/Tiny-Days-Setup.exe",
+                                "/admin/login", "/css/admin.css", "/js/admin.js", "/error").permitAll()
+                        .requestMatchers("/admin", "/admin/**").hasRole("ADMIN")
                         .anyRequest().denyAll())
                 .formLogin(login -> login.loginPage("/admin/login").loginProcessingUrl("/admin/login")
                         .usernameParameter("loginId").successHandler((request, response, authentication) -> {
