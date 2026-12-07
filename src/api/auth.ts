@@ -68,6 +68,7 @@ async function request(route: string, body?: unknown, authorized = false) {
         if (authorized && response.status === 401) {
             token = null;
             sessionStorage.removeItem('tiny-days-session');
+            window.dispatchEvent(new Event('auth-expired'));
         }
         const data = await response.json().catch(() => ({}));
         throw Object.assign(new Error(data.message || '요청을 처리하지 못했어요. 다시 시도해주세요.'), {status: response.status});

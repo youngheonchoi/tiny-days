@@ -164,20 +164,16 @@ export default function FarmTileInventory({onEquipToy}: { onEquipToy: (id: strin
         }
 
         const visible = () => {
-            if (!document.hidden) void refresh();
+            void refresh();
         };
         void refresh();
         const unsubscribe = window.desktop?.onInventoryChanged(visible);
-        const timer = window.setInterval(visible, 30000);
         window.addEventListener('care-changed', visible);
-        document.addEventListener('visibilitychange', visible);
         return () => {
             alive.current = false;
             ++generation.current;
             unsubscribe?.();
-            clearInterval(timer);
             window.removeEventListener('care-changed', visible);
-            document.removeEventListener('visibilitychange', visible);
         };
     }, []);
 

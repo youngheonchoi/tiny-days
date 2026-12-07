@@ -198,6 +198,7 @@ else {
             safeStorage,
             openExternal: url => shell.openExternal(url),
             onProfile: profile => {
+                if (dashboard && !dashboard.isDestroyed()) dashboard.webContents.send('auth:profile-changed', profile);
                 if (!profile.authenticated || !profile.farmName) {
                     hideFarm();
                     decorationToPlace = null;
@@ -206,11 +207,6 @@ else {
                 }
             }
         });
-        const sessionCheck = setInterval(() => {
-            if (farm?.isVisible()) clientAuth.state().catch(() => {
-            });
-        }, 60000);
-        app.once('before-quit', () => clearInterval(sessionCheck));
         Menu.setApplicationMenu(null);
         ipcMain.handle('dashboard:opacity', event => trusted(event, dashboard) ? dashboardOpacity : null);
         ipcMain.on('dashboard:set-opacity', (event, value) => {

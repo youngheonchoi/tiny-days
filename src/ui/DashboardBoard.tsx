@@ -54,14 +54,7 @@ export default function DashboardBoard() {
         };
     }, [page, retry, category]);
     useEffect(() => {
-        const refresh = () => {
-            if (!document.hidden) setRetry(value => value + 1);
-        };
-        window.addEventListener('focus', refresh);
-        const timer = window.setInterval(refresh, 60000);
         return () => {
-            window.removeEventListener('focus', refresh);
-            clearInterval(timer);
             detailRequest.current++;
         };
     }, []);

@@ -8,6 +8,8 @@ import type {Profile, PollResult} from '../api/auth';
 
 export default function App() {
     const [profile, setProfile] = useState<Profile | null>(null);
+    const profileRef = useRef(profile);
+    profileRef.current = profile;
     const dialogRef = useRef<HTMLDialogElement>(null);
     const loginAttempt = useRef(0);
     const authRevision = useRef(0);
@@ -19,25 +21,48 @@ export default function App() {
     const [farmName, setFarmName] = useState('');
     useEffect(() => {
         let disposed = false;
+        let refreshing = false;
         const refresh = () => {
+            if (refreshing) return;
+            refreshing = true;
             const revision = authRevision.current;
             return auth<Profile>('state').then(value => {
                 if (!disposed && revision === authRevision.current) setProfile(value);
             }).catch(() => {
                 if (!disposed && revision === authRevision.current) setProfile(current => current || {authenticated: false});
+            }).finally(() => {
+                refreshing = false;
             });
         };
+        const receiveProfile = (value: Profile) => {
+            if (disposed) return;
+            if (!value.authenticated && profileRef.current?.authenticated) {
+                authRevision.current++;
+                loginAttempt.current++;
+                setPending(false);
+                setFarmName('');
+            }
+            profileRef.current = value;
+            setProfile(value);
+        };
+        const expired = () => receiveProfile({authenticated: false});
+        const unsubscribeProfile = window.desktop?.onProfileChanged(receiveProfile);
         refresh();
-        const timer = window.setInterval(refresh, 60000);
         window.addEventListener('focus', refresh);
+        window.addEventListener('online', refresh);
+        window.addEventListener('profile-refresh', refresh);
+        window.addEventListener('auth-expired', expired);
         window.addEventListener('care-changed', refresh);
         const unsubscribe = window.desktop?.onInventoryChanged(refresh);
         return () => {
             disposed = true;
-            clearInterval(timer);
             window.removeEventListener('focus', refresh);
+            window.removeEventListener('online', refresh);
+            window.removeEventListener('profile-refresh', refresh);
+            window.removeEventListener('auth-expired', expired);
             window.removeEventListener('care-changed', refresh);
             unsubscribe?.();
+            unsubscribeProfile?.();
         };
     }, []);
     useEffect(() => {

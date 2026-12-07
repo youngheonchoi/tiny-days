@@ -54,15 +54,13 @@ export default function AccountOverview({onWithdrawn}: { onWithdrawn: () => void
     }, [retry]);
     useEffect(() => {
         const refresh = () => {
-            if (!document.hidden) setRetry(value => value + 1);
+            setRetry(value => value + 1);
         };
-        const timer = window.setInterval(refresh, 60000);
-        window.addEventListener('focus', refresh);
         window.addEventListener('care-changed', refresh);
+        const unsubscribe = window.desktop?.onInventoryChanged(refresh);
         return () => {
-            clearInterval(timer);
-            window.removeEventListener('focus', refresh);
             window.removeEventListener('care-changed', refresh);
+            unsubscribe?.();
         };
     }, []);
     return <section className="account-overview" aria-label="내 정보" aria-busy={loading}>

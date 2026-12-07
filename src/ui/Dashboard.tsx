@@ -54,6 +54,7 @@ export default function Dashboard({
     loginFeedback: ReactNode
 }) {
     const [selectedMenu, setMenu] = useState<string>('대시보드');
+    const menu = profile?.authenticated ? selectedMenu : '대시보드';
     const [pendingToy, setPendingToy] = useState<string | null>(null);
     useEffect(() => {
         if (selectedMenu !== '내 동물') setPendingToy(null);
@@ -61,47 +62,28 @@ export default function Dashboard({
     const [dashboardBanner, setDashboardBanner] = useState(bannerForTime);
     const [weather, setWeather] = useState<Weather | null>(null);
     useEffect(() => {
+        if (menu !== '대시보드') return;
         let disposed = false;
-        let running = false;
-        let nextFetchAt = 0;
         const controller = new AbortController();
 
         async function refreshWeather() {
-            if (document.hidden || running || Date.now() < nextFetchAt) return;
-            running = true;
-            nextFetchAt = Date.now() + 10 * 60000;
             try {
                 const value = await apiRequest<Weather>('/client/weather', {
                     credentials: 'omit', signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]),
                 });
                 if (disposed) return;
                 setWeather(value);
-                const refreshAt = Date.parse(value.nextRefreshAt);
-                if (Number.isFinite(refreshAt)) nextFetchAt = Math.max(Date.now() + 60000, refreshAt);
             } catch {
                 if (!disposed) setWeather(null);
-            } finally {
-                running = false;
             }
         }
 
         void refreshWeather();
-        const timer = window.setInterval(() => {
-            void refreshWeather();
-        }, 60000);
-        const onVisible = () => {
-            void refreshWeather();
-        };
-        window.addEventListener('focus', onVisible);
-        document.addEventListener('visibilitychange', onVisible);
         return () => {
             disposed = true;
             controller.abort();
-            window.clearInterval(timer);
-            window.removeEventListener('focus', onVisible);
-            document.removeEventListener('visibilitychange', onVisible);
         };
-    }, []);
+    }, [menu]);
     useEffect(() => {
         const updateBanner = () => setDashboardBanner(bannerForTime());
         const timer = window.setInterval(updateBanner, 60000);
@@ -117,7 +99,6 @@ export default function Dashboard({
     let banner = dashboardBanner;
     if (weatherIsFresh && weather.mode === 'rain') banner = rainBanner;
     if (weatherIsFresh && weather.mode === 'snow') banner = snowBanner;
-    const menu = profile?.authenticated ? selectedMenu : '대시보드';
 
     function selectMenu(item: string) {
         if (item !== '대시보드' && !profile?.authenticated) {
@@ -125,6 +106,7 @@ export default function Dashboard({
             return;
         }
         setMenu(item);
+        if (profile?.authenticated) window.dispatchEvent(new Event('profile-refresh'));
     }
 
     async function openFarm() {

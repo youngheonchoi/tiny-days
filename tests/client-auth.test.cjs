@@ -57,6 +57,36 @@ test('cancelled login cannot install a token from a late response',async()=>{
   assert.deepEqual(await poll,{pending:false});assert.deepEqual(await auth.handle('state'),{authenticated:false});
  }finally{fs.rmSync(directory,{recursive:true,force:true});}
 });
+
+test('ordinary authenticated requests detect revoked sessions without polling and retain login on server errors', async () => {
+ const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tiny-days-session-actions-'));
+ const profiles = [], routes = [];
+ let status = 200;
+ try {
+  fs.writeFileSync(path.join(directory, 'client-session.enc'), await safeStorage.encryptStringAsync(token));
+  const auth = await createClientAuth({directory, safeStorage, openExternal: async () => {},
+   onProfile: value => profiles.push(value),
+   request: async (url, options) => {
+    const route = new URL(url).pathname;
+    routes.push(route);
+    assert.equal(options.headers.Authorization, 'Bearer ' + token);
+    if (route.endsWith('/me')) return result({authenticated: true, farmName: '테스트 농장'});
+    return result(status === 200 ? [] : {message: '인증 또는 서버 오류'}, status);
+   }});
+  await auth.handle('state');
+  status = 503;
+  await assert.rejects(auth.handle('owned-animals'), error => error.status === 503);
+  assert.equal(profiles.at(-1).authenticated, true);
+  assert.equal(fs.existsSync(path.join(directory, 'client-session.enc')), true);
+  status = 401;
+  await assert.rejects(auth.handle('owned-animals'), error => error.status === 401);
+  assert.deepEqual(profiles.at(-1), {authenticated: false});
+  assert.equal(fs.existsSync(path.join(directory, 'client-session.enc')), false);
+  assert.deepEqual(routes, ['/api/client/me', '/api/client/farm/animals', '/api/client/farm/animals']);
+ } finally {
+  fs.rmSync(directory, {recursive: true, force: true});
+ }
+});
 test('native client rejects remote HTTP and invalid API URL paths',async()=>{
  const args={directory:os.tmpdir(),safeStorage,openExternal:async()=>{}};
  await assert.rejects(createClientAuth({...args,baseURL:'http://example.com/api/client'}));

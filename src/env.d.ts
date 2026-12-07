@@ -11,6 +11,7 @@ interface Window {
         }>;
         getFarmName(): Promise<string>;
         getFarmProfile(): Promise<import('./api/auth').Profile>;
+        onProfileChanged(callback: (profile: import('./api/auth').Profile) => void): () => void;
         onAnimalsChanged(callback: () => void): () => void;
         quitApp(): Promise<void>;
         beginFarmAdjust(mode: 'move' | 'left' | 'right'): Promise<boolean>;

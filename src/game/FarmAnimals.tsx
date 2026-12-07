@@ -67,14 +67,17 @@ export default function FarmAnimals({floorHeight, controlHost}: {
                 }
                 return next;
             });
-            setImageError(results.some(r => r.status === 'rejected') ? '일부 동물 이미지를 불러오지 못했어요. 다시 시도합니다.' : '');
+            setImageError(results.some(r => r.status === 'rejected') ? '일부 동물 이미지를 불러오지 못했어요. 농장을 다시 열어주세요.' : '');
         }
 
         void refresh();
-        const timer = window.setInterval(() => void refresh(), 60000);
+        const onVisible = () => {
+            if (!document.hidden) void refresh();
+        };
+        document.addEventListener('visibilitychange', onVisible);
         return () => {
             disposed = true;
-            clearInterval(timer);
+            document.removeEventListener('visibilitychange', onVisible);
         };
     }, [signature]);
     const visible = care.animals.filter(a => sprites[a.ownedAnimalId + ':' + a.id]);

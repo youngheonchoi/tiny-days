@@ -3,6 +3,11 @@ contextBridge.exposeInMainWorld('desktop', {
     getDashboardOpacity: () => ipcRenderer.invoke('dashboard:opacity'),
     setDashboardOpacity: (value) => ipcRenderer.send('dashboard:set-opacity', value),
     authRequest: (operation, payload) => ipcRenderer.invoke('auth:request', operation, payload),
+    onProfileChanged: (callback) => {
+        const listener = (_event, profile) => callback(profile);
+        ipcRenderer.on('auth:profile-changed', listener);
+        return () => ipcRenderer.removeListener('auth:profile-changed', listener);
+    },
     getFarmName: () => ipcRenderer.invoke('farm:name'),
     getFarmProfile: () => ipcRenderer.invoke('farm:profile'),
     onAnimalsChanged: (callback) => {

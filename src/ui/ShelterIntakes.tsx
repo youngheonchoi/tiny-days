@@ -2,7 +2,6 @@ import {useEffect, useRef, useState} from 'react';
 import {auth} from '../api/auth';
 import AnimalCard from './AnimalCard';
 import type {Animal} from './AnimalCard';
-import {nextShelterRefresh} from './ShelterRefreshCountdown';
 import Toast from './Toast';
 
 type Intake = Animal & { intakeId: string; reason: string; adopted: boolean };
@@ -40,20 +39,6 @@ export default function ShelterIntakes({hasFarm, onRequireFarm}: { hasFarm: bool
                     if (mounted.current && current === generation.current) setLoading(false);
                 });
     }, [retry]);
-    useEffect(() => {
-        const refresh = () => {
-            if (!mutating.current) setRetry(value => value + 1);
-        };
-        window.addEventListener('focus', refresh);
-        const timer = window.setInterval(refresh, 30000);
-        const cycleTimer = window.setTimeout(refresh, nextShelterRefresh() - Date.now() + 50);
-        return () => {
-            window.removeEventListener('focus', refresh);
-            clearInterval(timer);
-            clearTimeout(cycleTimer);
-        };
-    }, [state.visitDate]);
-
     async function adopt(entry: Intake) {
         if (!hasFarm) {
             onRequireFarm();
@@ -73,13 +58,15 @@ export default function ShelterIntakes({hasFarm, onRequireFarm}: { hasFarm: bool
             }
             window.dispatchEvent(new Event('care-changed'));
         } catch (e) {
-            if (mounted.current) setError((e as Error).message);
+            if (mounted.current) {
+                setError((e as Error).message);
+                setRetry(value => value + 1);
+            }
         } finally {
             mutating.current = false;
             if (mounted.current) {
                 setBusy(false);
                 setLoading(false);
-                setRetry(value => value + 1);
             }
         }
     }

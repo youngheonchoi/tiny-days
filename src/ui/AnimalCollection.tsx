@@ -31,22 +31,9 @@ export default function AnimalCollection() {
             }
         }
 
-        const update = () => {
-            if (!document.hidden) void refresh();
-        };
         void refresh();
-        window.addEventListener('focus', update);
-        window.addEventListener('care-changed', update);
-        document.addEventListener('visibilitychange', update);
-        const unsubscribe = window.desktop?.onAnimalsChanged(update);
-        const timer = window.setInterval(update, 30000);
         return () => {
             disposed = true;
-            window.removeEventListener('focus', update);
-            window.removeEventListener('care-changed', update);
-            document.removeEventListener('visibilitychange', update);
-            unsubscribe?.();
-            window.clearInterval(timer);
         };
     }, [retry]);
 
