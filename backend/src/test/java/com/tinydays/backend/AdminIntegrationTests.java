@@ -1499,73 +1499,35 @@ class AdminIntegrationTests {
         assertThat(farms.findById(f.farm()).orElseThrow().getExperiencePoints()).isEqualTo(100);
     }
     private com.tinydays.backend.service.farm.FarmGiftService.State readyGift(CareFixture f) {
-        gifts.visit(f.member());
-        jdbc.update("update gm_farm_gift set active_seconds=1799,last_visit_dtm=? where farm_id=?",Instant.now().minusSeconds(2),f.farm());
+        jdbc.update("insert into gm_farm_gift(farm_id,cycle_date,collected_count) values(?,?,0)",
+                f.farm(), java.time.LocalDate.now(java.time.ZoneOffset.UTC));
         return gifts.visit(f.member());
     }
-    @Test void giftsAreServerTimedLimitedIdempotentAndDoNotGrantExperience() throws Exception {
+    @Test void giftsAreHourlyLimitedIdempotentAndDoNotGrantExperience() throws Exception {
         var f=careFixture();
         mvc.perform(post("/api/client/farm/gifts/visit")).andExpect(status().isUnauthorized());
-        assertThat(gifts.visit(f.member()).giftId()).isNull();
-        jdbc.update("update gm_farm_gift set last_visit_dtm=? where farm_id=?",Instant.now().minusSeconds(86400),f.farm());
-        assertThat(gifts.visit(f.member()).giftId()).isNull();
-        assertThat(jdbc.queryForObject("select active_seconds from gm_farm_gift where farm_id=?",Integer.class,f.farm())).isZero();
+        var gift=readyGift(f);
+        assertThat(gift.giftId()).isNotNull();
+        assertThat(gifts.visit(f.member()).giftId()).isEqualTo(gift.giftId());
         UUID stranger=clientAccounts.googleLogin(googleUser("gift-other","gift-other@example.com",true));
         assertThatThrownBy(()->gifts.visit(stranger)).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
-        clientAccounts.createFarm(stranger,Map.of("name","선물다른농장")); gifts.visit(stranger);
-        UUID first=null;
-        for(int i=0;i<5;i++) {
-            var gift=readyGift(f); assertThat(gift.giftId()).isNotNull(); assertThat(gift.position()).isBetween(0.15,0.85);
-            assertThat(gifts.visit(f.member()).giftId()).isEqualTo(gift.giftId());
-            if(first==null) first=gift.giftId();
-            assertThatThrownBy(()->gifts.collect(stranger,gift.giftId())).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
-            mvc.perform(post("/api/client/farm/gifts/"+gift.giftId()+"/collect").header("Authorization","Bearer "+f.token()))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.collected").value(true)).andExpect(jsonPath("$.points").value(Integer.toString((i+1)*50)));
-            assertThat(gifts.collect(f.member(),gift.giftId()).collected()).isFalse();
-        }
-        var exhausted=readyGift(f); assertThat(exhausted.giftId()).isNull(); assertThat(exhausted.remaining()).isZero();
-        var farm=farms.findById(f.farm()).orElseThrow();
-        assertThat(farm.getPoints()).isEqualTo(250); assertThat(farm.getTotalEarnedPoints()).isEqualTo(250);
-        assertThat(farm.getExperiencePoints()).isZero(); assertThat(farm.getGrade()).isEqualTo(FarmGrade.SEED);
-        assertThat(farms.findByMemberId(stranger).orElseThrow().getPoints()).isZero();
-        UUID old=first;
-        assertThatThrownBy(()->gifts.collect(f.member(),old)).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
-        jdbc.update("update gm_farm_gift set cycle_date=? where farm_id=?",java.time.LocalDate.now(java.time.ZoneOffset.UTC).minusDays(1),f.farm());
-        assertThat(gifts.visit(f.member()).remaining()).isEqualTo(5);
-        var next=readyGift(f);
-        jdbc.update("update gm_farm_gift set cycle_date=? where farm_id=?",java.time.LocalDate.now(java.time.ZoneOffset.UTC).minusDays(1),f.farm());
-        assertThat(gifts.visit(f.member()).giftId()).isEqualTo(next.giftId());
-        assertThat(gifts.collect(f.member(),next.giftId()).remaining()).isEqualTo(4);
-    }
-    @Test void expiredGiftsDoNotUseTheDailyLimitAndKeepThirtyMinuteSpawnCadence() {
-        var f=careFixture(); var first=readyGift(f);
-        assertThat(first.expiresAt()).isAfter(first.serverTime().plusSeconds(299)).isBeforeOrEqualTo(first.serverTime().plusSeconds(300));
-        // Time while a gift is waiting also counts toward the next appearance.
-        for(int i=0;i<10;i++) {
-            jdbc.update("update gm_farm_gift set last_visit_dtm=? where farm_id=?",Instant.now().minusSeconds(31),f.farm());
-            assertThat(gifts.visit(f.member()).giftId()).isEqualTo(first.giftId());
-        }
-        jdbc.update("update gm_farm_gift set pending_expires_dtm=? where farm_id=?",Instant.now().minusSeconds(1),f.farm());
-        assertThatThrownBy(()->gifts.collect(f.member(),first.giftId())).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
-        var expired=gifts.visit(f.member()); assertThat(expired.giftId()).isNull(); assertThat(expired.remaining()).isEqualTo(5);
-        assertThat(jdbc.queryForObject("select active_seconds from gm_farm_gift where farm_id=?",Integer.class,f.farm())).isGreaterThanOrEqualTo(300);
-        jdbc.update("update gm_farm_gift set active_seconds=1799,last_visit_dtm=? where farm_id=?",Instant.now(),f.farm());
+        clientAccounts.createFarm(stranger,Map.of("name","선물다른농장"));
+        assertThat(gifts.visit(stranger).giftId()).isEqualTo(gift.giftId());
+        jdbc.update("update gm_farm_gift set collected_count=4 where farm_id=?",f.farm());
+        mvc.perform(post("/api/client/farm/gifts/"+gift.giftId()+"/collect").header("Authorization","Bearer "+f.token()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.collected").value(true)).andExpect(jsonPath("$.remaining").value(0));
+        assertThat(gifts.collect(f.member(),gift.giftId()).collected()).isFalse();
         assertThat(gifts.visit(f.member()).giftId()).isNull();
-        jdbc.update("update gm_farm_gift set last_visit_dtm=? where farm_id=?",Instant.now().minusSeconds(2),f.farm());
-        var second=gifts.visit(f.member()); assertThat(second.giftId()).isNotNull().isNotEqualTo(first.giftId());
-        jdbc.update("update gm_farm_gift set active_seconds=150 where farm_id=?",f.farm());
-        assertThat(gifts.collect(f.member(),second.giftId()).remaining()).isEqualTo(4);
-        assertThat(jdbc.queryForObject("select active_seconds from gm_farm_gift where farm_id=?",Integer.class,f.farm())).isEqualTo(150);
-        // More than five missed gifts must not stop future appearances.
-        for(int i=0;i<6;i++) {
-            var missed=readyGift(f); assertThat(missed.giftId()).isNotNull();
-            jdbc.update("update gm_farm_gift set pending_expires_dtm=?,last_visit_dtm=? where farm_id=?",Instant.now().minusSeconds(1),Instant.now().minusSeconds(3600),f.farm());
-            assertThat(gifts.visit(f.member()).remaining()).isEqualTo(4);
-        }
-        assertThat(readyGift(f).giftId()).isNotNull();
+        var farm=farms.findById(f.farm()).orElseThrow();
+        assertThat(farm.getPoints()).isEqualTo(50);
+        assertThat(farm.getTotalEarnedPoints()).isEqualTo(50);
+        assertThat(farm.getExperiencePoints()).isZero();
+        assertThat(farms.findByMemberId(stranger).orElseThrow().getPoints()).isZero();
+        assertThat(gifts.collect(stranger,gift.giftId()).collected()).isTrue();
         assertThat(farms.findById(f.farm()).orElseThrow().getPoints()).isEqualTo(50);
+        assertThatThrownBy(()->gifts.collect(f.member(),UUID.randomUUID())).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
     }
-    @Test void giftCollectionRollsBackPointsAndPendingGiftTogether() {
+    @Test void giftCollectionRollsBackPointsAndPickupRecordTogether() {
         var f=careFixture(); var gift=readyGift(f);
         jdbc.execute("alter table gm_farm_gift add constraint gift_test_guard check (collected_count=0)");
         try {
@@ -1773,10 +1735,10 @@ class AdminIntegrationTests {
         var f=careFixture();
         care.act(f.member(),f.owned(),"pet",null);
         assertThat(farms.findById(f.farm()).orElseThrow().getExperiencePoints()).isEqualTo(100);
-        readyGift(f);
+        gifts.collect(f.member(),readyGift(f).giftId());
         UUID other=clientAccounts.googleLogin(googleUser("withdraw-other","withdraw-other@example.com",true));
         clientAccounts.createFarm(other,Map.of("name","다른회원농장"));
-        gifts.visit(other);
+        gifts.collect(other,gifts.visit(other).giftId());
         jdbc.update("update gm_farm set experience_points=1000,grade='SPROUT' where member_id=?",other);
         String otherToken=clientAccounts.issueSession(other), secondToken=clientAccounts.issueSession(f.member());
         UUID toy=careItem("toys","withdraw_toy",5,0); care.buy(f.member(),toy,UUID.randomUUID());
@@ -1818,7 +1780,9 @@ class AdminIntegrationTests {
         assertThat(clientAccounts.profile(fresh).get("farmName")).isNull();
         clientAccounts.createFarm(fresh,Map.of("name","돌봄농장"));
         assertThat(farms.findByMemberId(fresh).orElseThrow().getExperiencePoints()).isZero();
-        assertThat(gifts.visit(fresh).giftId()).isNull();
+        assertThat(gifts.visit(fresh).giftId()).isNotNull();
+        assertThat(gifts.visit(fresh).remaining()).isEqualTo(5);
+        assertThat(jdbc.queryForObject("select count(*) from gm_farm_gift where farm_id=?",Integer.class,farms.findByMemberId(fresh).orElseThrow().getId())).isZero();
         assertThat(clientAccounts.profile(fresh).get("farmGrade")).isEqualTo("SEED"); assertThat(clientAccounts.profile(fresh).get("points")).isEqualTo("0");
         assertThat(care.list(fresh)).isEmpty();
     }

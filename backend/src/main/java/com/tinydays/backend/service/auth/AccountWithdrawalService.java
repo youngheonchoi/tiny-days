@@ -33,7 +33,7 @@ public class AccountWithdrawalService {
         mapper.deleteEvolutionHistory(memberId);
         mapper.anonymizeIntakeReasons(memberId);
         mapper.detachShelteredAnimals(memberId);
-        // Deleting the farm also deletes its experience, grade, and gift progress/reward state.
+        // Deleting the farm also deletes its experience, grade, and gift daily pickup counts/hour IDs.
         // All remaining farm-owned rows have cascading foreign keys. Do not delete global catalogs.
         mapper.deleteFarm(memberId);
         mapper.revokeSessions(memberId);

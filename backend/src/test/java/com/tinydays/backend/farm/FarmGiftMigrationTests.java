@@ -18,7 +18,7 @@ class FarmGiftMigrationTests {
             sql.executeUpdate("insert into gm_farm(farm_id,member_id,name,reg_dtm) values('"+member+"','"+member+"','gift',CURRENT_TIMESTAMP)");
             sql.executeUpdate("insert into gm_farm_gift(farm_id,cycle_date,collected_count,active_seconds,last_visit_dtm,pending_gift_id,gift_position) values('"+member+"',CURRENT_DATE,3,1200,CURRENT_TIMESTAMP,'"+gift+"',0.5)");
             var before=Instant.now();
-            Flyway.configure().dataSource(url,"sa","").load().migrate();
+            Flyway.configure().dataSource(url,"sa","").target("35").load().migrate();
             try(var rows=sql.executeQuery("select * from gm_farm_gift")) {
                 assertThat(rows.next()).isTrue();
                 assertThat(rows.getObject("pending_gift_id",UUID.class)).isEqualTo(gift);
@@ -29,6 +29,14 @@ class FarmGiftMigrationTests {
             sql.executeUpdate("update gm_farm_gift set collected_count=5");
             assertThatThrownBy(()->sql.executeUpdate("update gm_farm_gift set collected_count=6")).isInstanceOf(SQLException.class);
             assertThatThrownBy(()->sql.executeUpdate("update gm_farm_gift set pending_expires_dtm=null")).isInstanceOf(SQLException.class);
+            Flyway.configure().dataSource(url,"sa","").load().migrate();
+            try(var rows=sql.executeQuery("select * from gm_farm_gift")) {
+                assertThat(rows.next()).isTrue();
+                assertThat(rows.getInt("collected_count")).isEqualTo(5);
+                assertThat(rows.getObject("farm_id",UUID.class)).isEqualTo(member);
+                assertThatThrownBy(()->rows.findColumn("active_seconds")).isInstanceOf(SQLException.class);
+                assertThatThrownBy(()->rows.findColumn("pending_expires_dtm")).isInstanceOf(SQLException.class);
+            }
             sql.executeUpdate("delete from gm_farm where farm_id='"+member+"'");
             try(var rows=sql.executeQuery("select count(*) from gm_farm_gift")) { rows.next(); assertThat(rows.getInt(1)).isZero(); }
         }
