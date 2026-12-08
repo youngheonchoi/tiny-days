@@ -82,7 +82,11 @@ public class AnimalShelterService {
     public List<Owned> ownedList(UUID memberId) {
         var farm = farms.findByMemberId(memberId);
         if (farm.isEmpty()) return List.of();
-        var entries = owned.findByFarmId(farm.get().getId());
+        return describeOwned(owned.findByFarmId(farm.get().getId()));
+    }
+
+    // Only accepts entries already scoped to the caller's farm within this request.
+    List<Owned> describeOwned(List<FarmAnimal> entries) {
         if (entries.isEmpty()) return List.of();
         var ids = entries.stream().map(FarmAnimal::getAnimalId).distinct().toList();
         var byAnimal = new HashMap<UUID, Animal>();

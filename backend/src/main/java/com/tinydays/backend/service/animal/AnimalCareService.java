@@ -77,20 +77,24 @@ public class AnimalCareService {
         return farms.findByMemberId(memberId).orElseThrow(() -> conflict("농장을 먼저 만들어주세요."));
     }
 
-    private FarmAnimal entry(Farm farm, UUID id) {
-        return owned.findById(id).filter(a -> !a.isSheltered() && a.getFarmId().equals(farm.getId()))
+    private FarmAnimal entry(Farm farm, List<FarmAnimal> entries, UUID id) {
+        return entries.stream().filter(a -> a.getId().equals(id) && !a.isSheltered() && farm.getId().equals(a.getFarmId())).findFirst()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "보유한 동물을 찾을 수 없어요."));
     }
 
-    private void advance(Farm farm, Instant now) {
-        owned.findByFarmId(farm.getId()).forEach(a -> a.advance(now));
+    private List<FarmAnimal> advance(Farm farm, Instant now) {
+        var entries = owned.findByFarmId(farm.getId());
+        entries.forEach(a -> a.advance(now));
+        return entries;
     }
 
     public List<State> list(UUID memberId) {
         // Listing before a farm is created remains an empty list.
         members.lockById(memberId).filter(m -> m.isActive()).orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
         var farm = farms.findByMemberId(memberId);
-        return farm.isEmpty() ? List.of() : states(memberId, farm.get(), Instant.now());
+        if (farm.isEmpty()) return List.of();
+        var now = Instant.now();
+        return states(advance(farm.get(), now), now);
     }
 
     private List<Animal> candidates(Animal animal) {
@@ -115,11 +119,10 @@ public class AnimalCareService {
         return mapper.toyIntimacyGain(id);
     }
 
-    private List<State> states(UUID memberId, Farm farm, Instant now) {
-        advance(farm, now);
+    private List<State> states(List<FarmAnimal> ownedEntries, Instant now) {
         var entries = new HashMap<UUID, FarmAnimal>();
-        owned.findByFarmId(farm.getId()).forEach(a -> entries.put(a.getId(), a));
-        return shelter.ownedList(memberId).stream().map(a -> {
+        ownedEntries.forEach(a -> entries.put(a.getId(), a));
+        return shelter.describeOwned(ownedEntries).stream().map(a -> {
             var e = entries.get(a.ownedAnimalId());
             var animal = animals.findById(e.getAnimalId()).orElseThrow();
             boolean grow = e.getFullness() == 100 && e.getHealth() == 100 && e.getIntimacy() == 100 && validCandidates(candidates(animal));
@@ -132,7 +135,9 @@ public class AnimalCareService {
 
     public Result nameAnimal(UUID memberId, UUID id, String name) {
         var farm = lock(memberId);
-        var animal = entry(farm, id);
+        var now = Instant.now();
+        var entries = advance(farm, now);
+        var animal = entry(farm, entries, id);
         if (animal.getCustomName() != null) throw conflict("이미 이름을 지은 동물이에요.");
         String value = name == null ? "" : name.strip();
         if (value.isEmpty() || value.length() > 10 || value.codePoints().allMatch(Character::isSpaceChar)
@@ -140,14 +145,14 @@ public class AnimalCareService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "동물 이름은 1~10자로 입력해주세요.");
         }
         animal.setCustomName(value);
-        return new Result(states(memberId, farm, Instant.now()), Long.toString(farm.getPoints()), "동물 이름을 저장했어요.");
+        return new Result(states(entries, now), Long.toString(farm.getPoints()), "동물 이름을 저장했어요.");
     }
 
     public Result act(UUID memberId, UUID id, String action, UUID itemId) {
         var farm = lock(memberId);
         var now = Instant.now();
-        advance(farm, now);
-        var e = entry(farm, id);
+        var entries = advance(farm, now);
+        var e = entry(farm, entries, id);
         var animal = animals.findById(e.getAnimalId()).orElseThrow();
         String message;
         switch (action) {
@@ -183,7 +188,7 @@ public class AnimalCareService {
                 if (itemId != null) {
                     items.findById(itemId).filter(i -> i.isActive() && i.getType().equals("TOY")).orElseThrow(() -> conflict("장착 가능한 장난감이 아니에요."));
                     var stock = inventory.findByFarmIdAndWorldAssetId(farm.getId(), itemId).orElseThrow(() -> conflict("보유한 장난감만 장착할 수 있어요."));
-                    long used = owned.findByFarmId(farm.getId()).stream().filter(a -> !a.getId().equals(id) && itemId.equals(a.getToyItemId())).count();
+                    long used = entries.stream().filter(a -> !a.getId().equals(id) && itemId.equals(a.getToyItemId())).count();
                     if (used >= stock.getQuantity()) throw conflict("다른 동물이 사용 중인 장난감이에요.");
                 }
                 e.equipToy(itemId);
@@ -205,7 +210,7 @@ public class AnimalCareService {
         owned.flush();
         inventory.flush();
         farms.flush();
-        return new Result(states(memberId, farm, now), Long.toString(farm.getPoints()), message);
+        return new Result(states(entries, now), Long.toString(farm.getPoints()), message);
     }
 
     private void reward(Farm farm, Animal animal) {
