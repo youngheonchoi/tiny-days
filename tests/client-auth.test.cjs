@@ -58,6 +58,42 @@ test('cancelled login cannot install a token from a late response',async()=>{
  }finally{fs.rmSync(directory,{recursive:true,force:true});}
 });
 
+test('login exchange stops sending requests after completion, cancellation, failure or expiry', async () => {
+ for (const ending of ['complete', 'cancel', 401, 410, 503]) {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tiny-days-login-end-'));
+  let exchanges = 0, ready = false;
+  try {
+   const auth = await createClientAuth({directory, safeStorage, openExternal: async () => {},
+    request: async url => {
+     const route = new URL(url).pathname;
+     if (route.endsWith('/login-attempts')) return result({attemptId});
+     if (route.endsWith('/exchange')) {
+      exchanges++;
+      if (!ready) return result({pending: true});
+      return typeof ending === 'number' ? result({message: '로그인 종료'}, ending) : result({pending: false, token});
+     }
+     if (route.endsWith('/me')) return result({authenticated: true});
+     throw new Error('Unexpected request: ' + route);
+    }});
+   assert.deepEqual(await auth.handle('poll'), {pending: false});
+   assert.equal(exchanges, 0);
+   await auth.handle('login');
+   assert.deepEqual(await auth.handle('poll'), {pending: true});
+   ready = true;
+   if (ending === 'cancel') await auth.handle('cancel');
+   else if (typeof ending === 'number') await assert.rejects(auth.handle('poll'), error => error.status === ending);
+   else assert.equal((await auth.handle('poll')).profile.authenticated, true);
+   const finishedCount = exchanges;
+   for (let i = 0; i < 3; i++) assert.deepEqual(await auth.handle('poll'), {pending: false});
+   assert.equal(exchanges, finishedCount);
+   assert.equal(auth.getProfile().authenticated, ending === 'complete');
+   assert.equal(fs.existsSync(path.join(directory, 'client-session.enc')), ending === 'complete');
+  } finally {
+   fs.rmSync(directory, {recursive: true, force: true});
+  }
+ }
+});
+
 test('ordinary authenticated requests detect revoked sessions without polling and retain login on server errors', async () => {
  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tiny-days-session-actions-'));
  const profiles = [], routes = [];
