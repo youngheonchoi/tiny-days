@@ -82,11 +82,6 @@ public class AnimalCareService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "보유한 동물을 찾을 수 없어요."));
     }
 
-    public void refresh(UUID memberId) {
-        var farm = lock(memberId);
-        advance(farm, Instant.now());
-    }
-
     private void advance(Farm farm, Instant now) {
         owned.findByFarmId(farm.getId()).forEach(a -> a.advance(now));
     }

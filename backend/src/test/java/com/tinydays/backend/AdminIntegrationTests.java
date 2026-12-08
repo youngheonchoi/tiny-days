@@ -23,7 +23,6 @@ import com.tinydays.backend.mapper.farm.FarmInventoryRepository;
 import com.tinydays.backend.mapper.farm.FarmRepository;
 import com.tinydays.backend.mapper.member.MemberRepository;
 import com.tinydays.backend.mapper.world.WorldAssetRepository;
-import com.tinydays.backend.scheduler.AnimalCareClock;
 import com.tinydays.backend.service.admin.AdminAccountService;
 import com.tinydays.backend.service.animal.AnimalCareService;
 import com.tinydays.backend.service.animal.AnimalService;
@@ -99,7 +98,6 @@ class AdminIntegrationTests {
     @Autowired AnimalService service;
     @Autowired AnimalShelterService shelter;
     @Autowired AnimalCareService care;
-    @Autowired AnimalCareClock careClock;
     @Autowired FarmAnimalRepository ownedAnimals;
     @Autowired AdminAccountService adminService;
     @Autowired PasswordEncoder encoder;
@@ -1310,17 +1308,31 @@ class AdminIntegrationTests {
     private UUID careItem(String section,String code,int gain,int price) {
         return worldService.create(section,Map.of("code",code,"name",code,"active","true","price",Integer.toString(price),"grade","희귀","intimacyGain",Integer.toString(gain)));
     }
-    @Test void careBubblesCatchUpAndScheduledChecksUseTheSameRules() throws Exception {
+    @Test void careBubblesCatchUpOnRequestsWithoutScheduledChecks() throws Exception {
         var f=careFixture(); assertThat(care.list(f.member()).getFirst().bubble()).isEqualTo("PET");
         jdbc.update("update gm_farm_animal set state_check_dtm=? where farm_animal_id=?",Instant.now().minusSeconds(10*3600+5),f.owned());
         assertThat(care.list(f.member()).getFirst().fullness()).isEqualTo(50);
         jdbc.update("update gm_farm_animal set state_check_dtm=? where farm_animal_id=?",Instant.now().minusSeconds(3605),f.owned());
         assertThat(care.list(f.member()).getFirst().bubble()).isEqualTo("HUNGER");
         jdbc.update("update gm_farm_animal set fullness=0,state_check_dtm=?,daily_state_check_dtm=? where farm_animal_id=?",Instant.now().minusSeconds(86401),Instant.now().truncatedTo(java.time.temporal.ChronoUnit.DAYS).minusSeconds(1),f.owned());
-        careClock.tick(); var state=care.list(f.member()).getFirst();
+        var state=care.list(f.member()).getFirst();
         assertThat(state.health()).isEqualTo(80); assertThat(state.bubble()).isEqualTo("HEALTH");
         mvc.perform(get("/api/client/farm/animals").header("Authorization","Bearer "+f.token()))
-            .andExpect(status().isOk()).andExpect(jsonPath("$[0].health").value(80)).andExpect(jsonPath("$[0].bubble").value("HEALTH"));
+            .andExpect(status().isOk()).andExpect(jsonPath("$[0].health").value(80)).andExpect(jsonPath("$[0].bubble").value("HEALTH"))
+            .andExpect(jsonPath("$[0].serverTime").isNotEmpty());
+    }
+    @Test void directCareActionCatchesUpBeforeValidationWithoutPriorRead() {
+        var f=careFixture();
+        jdbc.update("update gm_farm_animal set state_check_dtm=? where farm_animal_id=?",Instant.now().minusSeconds(3605),f.owned());
+        var fed=care.act(f.member(),f.owned(),"feed",null);
+        assertThat(fed.animals().getFirst().fullness()).isEqualTo(100);
+        assertThat(fed.points()).isEqualTo("10");
+        jdbc.update("update gm_farm_animal set fullness=0,daily_state_check_dtm=? where farm_animal_id=?",Instant.now().truncatedTo(java.time.temporal.ChronoUnit.DAYS).minusSeconds(1),f.owned());
+        jdbc.update("update gm_farm set points=100,total_earned_points=100 where farm_id=?",f.farm());
+        var healed=care.act(f.member(),f.owned(),"heal",null);
+        assertThat(healed.animals().getFirst().health()).isEqualTo(100);
+        assertThat(healed.points()).isEqualTo("0");
+        assertThat(healed.animals().getFirst().serverTime()).isNotNull();
     }
     @Test void shopSupportsDecorationFloorAndToyPricesAndAdminUpdates() throws Exception {
         var f=careFixture();

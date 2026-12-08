@@ -11,7 +11,6 @@ Under `src/main/java/com/tinydays/backend`, files are grouped by role, with feat
 | `controller` | HTTP mappings, request/response handling, view models and controller advice |
 | `service` | Business rules, transaction boundaries, ownership checks and member locks |
 | `mapper` | JDBC SQL, result mapping and Spring Data JPA repositories, including JPQL queries |
-| `scheduler` | Scheduled jobs; `AnimalCareClock` delegates state changes to the service |
 | `entity` | JPA entities and domain enums |
 | `dto` | Shared query results and API data types |
 | `config` | Spring configuration and administrator bootstrap |
@@ -19,7 +18,7 @@ Under `src/main/java/com/tinydays/backend`, files are grouped by role, with feat
 | `storage` | Object storage and image validation |
 | `util` | Shared parsing and form helpers |
 
-JPA repositories retain their `Repository` names inside `mapper`; this organization does not introduce MyBatis. SQL belongs in `mapper`, and transactions coordinating multiple queries belong in `service`. Existing endpoints, schema, feeding timers and scheduler intervals are preserved.
+JPA repositories retain their `Repository` names inside `mapper`; this organization does not introduce MyBatis. SQL belongs in `mapper`, and transactions coordinating multiple queries belong in `service`. Animal care catches up on authenticated reads and actions under the member lock; there is no periodic care scheduler.
 
 ## Start
 

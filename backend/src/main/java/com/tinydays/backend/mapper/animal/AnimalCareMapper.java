@@ -34,7 +34,4 @@ public class AnimalCareMapper {
         return jdbc.update("insert into gm_item_purchase(purchase_id,farm_id,item_id) values(?,?,?)", purchaseId, farmId, itemId);
     }
 
-    public List<UUID> dueMemberIds(java.sql.Timestamp fullnessCutoff, java.sql.Timestamp dailyCutoff) {
-        return jdbc.queryForList("select distinct f.member_id from gm_farm f join gm_farm_animal a on a.farm_id=f.farm_id join mb_member m on m.member_id=f.member_id where m.active=true and (a.state_check_dtm <= ? or a.daily_state_check_dtm < ?) limit 200", UUID.class, fullnessCutoff, dailyCutoff);
-    }
 }
