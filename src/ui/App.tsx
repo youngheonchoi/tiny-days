@@ -2,8 +2,9 @@ import {useEffect, useRef, useState} from 'react';
 import type {FormEvent} from 'react';
 import Dashboard from './Dashboard';
 import GoogleIcon from './GoogleIcon';
+import LegalLinks from './LegalLinks';
 import {auth} from '../api/auth';
-import type {Profile, PollResult} from '../api/auth';
+import type {Profile, PollResult, PolicyMetadata} from '../api/auth';
 
 
 export default function App() {
@@ -19,6 +20,10 @@ export default function App() {
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
     const [farmName, setFarmName] = useState('');
+    const [signup, setSignup] = useState<PolicyMetadata | null>(null);
+    const [termsAccepted, setTermsAccepted] = useState(false);
+    const [ageConfirmed, setAgeConfirmed] = useState(false);
+    const signupLock = useRef(false);
     useEffect(() => {
         let disposed = false;
         let refreshing = false;
@@ -76,6 +81,12 @@ export default function App() {
                 const result = await auth<PollResult>('poll');
                 if (!disposed && attempt === loginAttempt.current && !result.pending) {
                     setPending(false);
+                    if (result.signupRequired && result.policies) {
+                        setSignup(result.policies);
+                        setTermsAccepted(false);
+                        setAgeConfirmed(false);
+                        setLoginOpen(true);
+                    }
                     if (result.profile) setProfile(result.profile);
                 }
             } catch (error) {
@@ -107,12 +118,17 @@ export default function App() {
     }, [loginOpen, needsFarmName]);
 
     function closeLogin() {
+        loginAttempt.current++;
+        setPending(false);
+        setSignup(null);
+        void auth('cancel').catch(() => {});
         setLoginOpen(false);
         setFarmSetupOpen(false);
         setError('');
     }
 
     async function login() {
+        setSignup(null);
         loginAttempt.current += 1;
         setPending(false);
         setError('');
@@ -125,6 +141,25 @@ export default function App() {
         } finally {
             setBusy(false);
         }
+    }
+
+    async function completeSignup(event: FormEvent) {
+        event.preventDefault();
+        if (signupLock.current || !signup || !termsAccepted || !ageConfirmed) return;
+        signupLock.current = true;
+        setBusy(true);
+        setError('');
+        try {
+            const result = await auth<PollResult>('signup', {termsVersion: signup.termsVersion, privacyVersion: signup.privacyVersion,
+                termsAccepted: String(termsAccepted), ageConfirmed: String(ageConfirmed)});
+            if (result.profile) { setProfile(result.profile); setSignup(null); setFarmSetupOpen(true); }
+        } catch (error) {
+            if ([401, 403, 409, 410].includes((error as {status?: number}).status || 0)) {
+                setSignup(null);
+                void auth('cancel').catch(() => {});
+            }
+            setError((error as Error).message);
+        } finally { signupLock.current = false; setBusy(false); }
     }
 
     async function logout() {
@@ -173,8 +208,9 @@ export default function App() {
             });
         }} loginFeedback={!loginOpen && <>
             {error && <p className="auth-error" role="alert">{error}</p>}
+            <LegalLinks/>
         </>}/>
-        <dialog ref={dialogRef} className="auth-dialog" aria-label={needsFarmName ? '농장 이름 설정' : '로그인 안내'}
+        <dialog ref={dialogRef} className="auth-dialog" aria-label={needsFarmName ? '농장 이름 설정' : signup ? '가입 안내' : '로그인 안내'}
                 onCancel={event => {
                     event.preventDefault();
                     if (!busy) closeLogin();
@@ -197,10 +233,23 @@ export default function App() {
                                 <button className="primary" type="submit"
                                         disabled={busy || !farmName.trim()}>{busy ? '저장 중…' : '시작하기'}</button>
                             </form>
+                        </> : signup ? <>
+                            <h2>Tiny Days 가입</h2>
+                            <p>이용약관과 개인정보처리방침을 확인해주세요.</p>
+                            <LegalLinks/>
+                            <form className="signup-form" onSubmit={completeSignup}>
+                                <label><input type="checkbox" checked={termsAccepted} disabled={busy} onChange={e => setTermsAccepted(e.target.checked)}/>이용약관에 동의합니다 (필수)</label>
+                                <label><input type="checkbox" checked={ageConfirmed} disabled={busy} onChange={e => setAgeConfirmed(e.target.checked)}/>만 14세 이상입니다 (필수)</label>
+                                <p>개인정보처리방침에서 계정·게임 기록의 처리 내용을 확인할 수 있습니다.</p>
+                                {!signup.registrationEnabled && <p role="status">가입 안내를 준비하고 있어요. 문서는 초안으로 열람할 수 있습니다.</p>}
+                                <button className="primary" type="submit" disabled={busy || !signup.registrationEnabled || !termsAccepted || !ageConfirmed}>{busy ? '가입 중…' : '동의하고 가입하기'}</button>
+                                <button type="button" className="text-button" disabled={busy} onClick={closeLogin}>가입 취소</button>
+                            </form>
                         </> : <>
                             <p className="login-description">다른 메뉴를 이용하려면 로그인해주세요.</p>
                             <button className="google-login" onClick={login} disabled={busy}>
                                 <GoogleIcon/><span>{busy ? '로그인 준비 중…' : 'Google 로그인'}</span></button>
+                            <LegalLinks/>
                         </>}
                 {error && <p className="auth-error" role="alert">{error}</p>}
             </section>

@@ -10,6 +10,55 @@ const token = 'a'.repeat(43);
 const attemptId = '11111111-1111-4111-8111-111111111111';
 const result = (value,status=200)=>new Response(status===204?null:JSON.stringify(value),{status});
 
+test('signup holds native proof privately, submits explicit declarations and saves only a successful session', async () => {
+ const directory=fs.mkdtempSync(path.join(os.tmpdir(),'tiny-days-signup-'));
+ const policies={termsVersion:'v1',privacyVersion:'v1',registrationEnabled:true};
+ let registered=false, proof;
+ const opened=[];
+ try {
+  const auth=await createClientAuth({directory,safeStorage,openExternal:async url=>opened.push(url),request:async(url,options)=>{
+   const route=new URL(url).pathname,body=options.body?JSON.parse(options.body):null;
+   if(route.endsWith('/login-attempts'))return result({attemptId});
+   if(route.endsWith('/exchange')){proof=body.verifier;return result({pending:false,signupRequired:true,policies});}
+   if(route.endsWith('/register')){
+    assert.equal(body.verifier,proof); assert.equal(body.termsVersion,'v1'); assert.equal(body.privacyVersion,'v1');
+    if(!body.termsAccepted || !body.ageConfirmed)return result({message:'확인 필요'},400);
+    registered=true;return result({pending:false,token});
+   }
+   if(route.endsWith('/me'))return result({authenticated:registered});
+   throw new Error('unexpected request '+route);
+  }});
+  await auth.handle('login');
+  const signup=await auth.handle('poll');
+  assert.deepEqual(signup,{pending:false,signupRequired:true,policies});assert.ok(!JSON.stringify(signup).includes(proof));
+  assert.equal(fs.existsSync(path.join(directory,'client-session.enc')),false);
+  await assert.rejects(auth.handle('signup',{termsVersion:'v1',privacyVersion:'v1',termsAccepted:'true',ageConfirmed:'false'}));
+  assert.equal(fs.existsSync(path.join(directory,'client-session.enc')),false);
+  const complete=await auth.handle('signup',{termsVersion:'v1',privacyVersion:'v1',termsAccepted:'true',ageConfirmed:'true'});
+  assert.equal(complete.profile.authenticated,true);assert.ok(!JSON.stringify(complete).includes(token));
+  assert.equal(fs.existsSync(path.join(directory,'client-session.enc')),true);
+  await auth.handle('open-policy',{page:'privacy'});await auth.handle('open-policy',{page:'contact'});
+  assert.equal(opened[1],'http://localhost:8080/privacy');assert.equal(opened[2],'mailto:okerryplatform@gmail.com');
+  await assert.rejects(auth.handle('open-policy',{page:'https://evil.example/'}));assert.equal(opened.length,3);
+ } finally {fs.rmSync(directory,{recursive:true,force:true});}
+});
+
+test('cancel prevents a late signup response from installing credentials',async()=>{
+ const directory=fs.mkdtempSync(path.join(os.tmpdir(),'tiny-days-signup-cancel-'));let release,cancelled=false;
+ try {
+  const auth=await createClientAuth({directory,safeStorage,openExternal:async()=>{},request:async(url)=>{
+   const route=new URL(url).pathname;
+   if(route.endsWith('/register'))return new Promise(resolve=>{release=()=>resolve(result({pending:false,token}));});
+   if(route.endsWith('/cancel')){cancelled=true;return result(null,204);}
+   return result({attemptId});
+  }});
+  await auth.handle('login');const signup=auth.handle('signup',{});await auth.handle('cancel');release();
+  assert.deepEqual(await signup,{pending:false});assert.equal(cancelled,true);assert.deepEqual(await auth.handle('state'),{authenticated:false});
+  await assert.rejects(auth.handle('signup',{}),error=>error.status===410);
+  assert.equal(fs.existsSync(path.join(directory,'client-session.enc')),false);
+ } finally {fs.rmSync(directory,{recursive:true,force:true});}
+});
+
 test('gift bridge posts visits and validates collection IDs',async()=>{
  const directory=fs.mkdtempSync(path.join(os.tmpdir(),'tiny-days-gifts-'));
  try {

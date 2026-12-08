@@ -40,7 +40,7 @@ public class SecurityConfig {
         provider.setPasswordEncoder(encoder);
         http.authenticationProvider(provider)
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/", "/website/website.css",
+                        .requestMatchers("/", "/privacy", "/terms", "/website/website.css",
                                 "/website/images/logo.png", "/website/images/morning.png",
                                 "/website/images/shelter.png", "/website/images/sprout.png",
                                 "/website/downloads/Tiny-Days-Setup.exe",

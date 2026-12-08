@@ -1,0 +1,135 @@
+package com.tinydays.backend.service.auth;
+
+import com.tinydays.backend.mapper.member.MemberRepository;
+import org.junit.jupiter.api.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.oauth2.core.oidc.OidcIdToken;
+import org.springframework.security.oauth2.core.oidc.user.*;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.server.ResponseStatusException;
+import java.time.Instant;
+import java.util.*;
+import static org.assertj.core.api.Assertions.*;
+import static org.mockito.Mockito.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+class SignupIntegrationTests {
+    @Autowired DesktopLoginService login;
+    @Autowired ClientAccountService accounts;
+    @Autowired AccountWithdrawalService withdrawal;
+    @Autowired MemberRepository members;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired MockMvc mvc;
+    @MockitoSpyBean LegalPolicyService policies;
+    static final String PROOF = "a".repeat(43);
+    static final String VERSION = LegalPolicyService.VERSION;
+
+    @BeforeEach void publishedPolicies() {
+        var published = new LegalPolicyService(true, Map.of("privacy", "확정 방침", "terms", "확정 약관"));
+        doReturn(published.metadata()).when(policies).metadata();
+        doAnswer(call -> { published.validate(call.getArgument(0), call.getArgument(1), call.getArgument(2), call.getArgument(3)); return null; })
+                .when(policies).validate(any(), any(), anyBoolean(), anyBoolean());
+    }
+
+    OidcUser user(String subject) {
+        return new DefaultOidcUser(List.of(), new OidcIdToken("test-token", Instant.now(), Instant.now().plusSeconds(300),
+                Map.of("iss", "https://accounts.google.com", "sub", subject, "email", "signup-" + subject + "@example.com", "email_verified", true)));
+    }
+    UUID attempt(OidcUser user) {
+        UUID id = login.create(ClientAccountService.hash(PROOF));
+        login.begin(id); login.completeGoogle(id, user); return id;
+    }
+    UUID member(OidcUser user) { return accounts.existingGoogleMember(accounts.verifiedIdentity(user)); }
+    int agreements(UUID member) { return jdbc.queryForObject("select count(*) from mb_member_agreement where member_id=?", Integer.class, member); }
+
+    @Test void oauthDoesNotCreateAccountUntilValidatedAcceptanceAndProof() throws Exception {
+        var user = user(UUID.randomUUID().toString()); UUID id = attempt(user);
+        assertThat(member(user)).isNull();
+        mvc.perform(post("/api/client/login-attempts/" + id + "/exchange").contentType("application/json").content("{\"verifier\":\"" + PROOF + "\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.signupRequired").value(true)).andExpect(jsonPath("$.token").doesNotExist());
+        for (String body : List.of(
+                "{\"verifier\":\"" + PROOF + "\",\"termsVersion\":\"" + VERSION + "\",\"privacyVersion\":\"" + VERSION + "\",\"ageConfirmed\":true}",
+                "{\"verifier\":\"" + PROOF + "\",\"termsVersion\":\"" + VERSION + "\",\"privacyVersion\":\"" + VERSION + "\",\"termsAccepted\":true}")) {
+            mvc.perform(post("/api/client/login-attempts/" + id + "/register").contentType("application/json").content(body)).andExpect(status().isBadRequest());
+            assertThat(member(user)).isNull();
+        }
+        assertThatThrownBy(() -> login.register(id, "b".repeat(43), VERSION, VERSION, true, true)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> login.register(id, PROOF, "old", VERSION, true, true)).isInstanceOf(ResponseStatusException.class);
+        assertThat(member(user)).isNull();
+        var result = login.register(id, PROOF, VERSION, VERSION, true, true);
+        UUID member = member(user); assertThat(member).isNotNull(); assertThat(agreements(member)).isEqualTo(1);
+        assertThat(accounts.authenticate((String) result.get("token"))).isEqualTo(member);
+        assertThat(jdbc.queryForObject("select terms_version from mb_member_agreement where member_id=?", String.class, member)).isEqualTo(VERSION);
+        assertThatThrownBy(() -> login.register(id, PROOF, VERSION, VERSION, true, true)).isInstanceOf(ResponseStatusException.class);
+        assertThat(agreements(member)).isEqualTo(1);
+    }
+
+    @Test void cancelAndExpiryLeaveNoAccountAndCannotBeReused() throws Exception {
+        var user = user(UUID.randomUUID().toString()); UUID id = attempt(user);
+        assertThatThrownBy(() -> login.cancel(id, "b".repeat(43))).isInstanceOf(ResponseStatusException.class);
+        mvc.perform(post("/api/client/login-attempts/" + id + "/cancel").contentType("application/json").content("{\"verifier\":\"" + PROOF + "\"}"))
+                .andExpect(status().isNoContent());
+        assertThatThrownBy(() -> login.register(id, PROOF, VERSION, VERSION, true, true)).isInstanceOf(ResponseStatusException.class);
+        assertThat(member(user)).isNull();
+        UUID expired = attempt(user);
+        var field = DesktopLoginService.class.getDeclaredField("attempts"); field.setAccessible(true);
+        Object entry = ((Map<?, ?>) field.get(login)).get(expired);
+        var expires = entry.getClass().getDeclaredField("expires"); expires.setAccessible(true); expires.set(entry, Instant.now().minusSeconds(1));
+        login.purge();
+        assertThatThrownBy(() -> login.register(expired, PROOF, VERSION, VERSION, true, true)).isInstanceOf(ResponseStatusException.class);
+        assertThat(member(user)).isNull();
+    }
+
+    @Test void withdrawalDeletesAgreementAndSessionsPreservesOtherMemberAndAllowsEmptyReregistration() {
+        var first = user(UUID.randomUUID().toString()); var other = user(UUID.randomUUID().toString());
+        String token = (String) login.register(attempt(first), PROOF, VERSION, VERSION, true, true).get("token");
+        UUID id = member(first);
+        login.register(attempt(other), PROOF, VERSION, VERSION, true, true); UUID otherId = member(other);
+        withdrawal.withdraw(id, "회원탈퇴");
+        assertThat(agreements(id)).isZero(); assertThat(members.existsById(id)).isFalse(); assertThat(agreements(otherId)).isEqualTo(1);
+        assertThatThrownBy(() -> accounts.authenticate(token)).isInstanceOf(ResponseStatusException.class);
+        login.register(attempt(first), PROOF, VERSION, VERSION, true, true);
+        UUID fresh = member(first); assertThat(fresh).isNotEqualTo(id); assertThat(agreements(fresh)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select count(*) from gm_farm where member_id=?", Integer.class, fresh)).isZero();
+    }
+
+    @Test void memberDeletionFailureRollsBackAgreementDeletionAndSessionRevocation() {
+        var user = user(UUID.randomUUID().toString());
+        String token = (String) login.register(attempt(user), PROOF, VERSION, VERSION, true, true).get("token"); UUID id = member(user);
+        jdbc.execute("create table signup_withdrawal_guard(member_id uuid references mb_member(member_id))");
+        try {
+            jdbc.update("insert into signup_withdrawal_guard values(?)", id);
+            assertThatThrownBy(() -> withdrawal.withdraw(id, "회원탈퇴")).isInstanceOf(Exception.class);
+            assertThat(agreements(id)).isEqualTo(1); assertThat(accounts.authenticate(token)).isEqualTo(id);
+        } finally { jdbc.execute("drop table signup_withdrawal_guard"); }
+    }
+
+    @Test void agreementFailureRollsBackNewMemberAndGoogleIdentity() {
+        var user = user(UUID.randomUUID().toString()); UUID id = attempt(user);
+        doNothing().when(policies).validate("rollback-test", VERSION, true, true);
+        jdbc.execute("alter table mb_member_agreement add constraint signup_test_guard check (terms_version <> 'rollback-test')");
+        try {
+            assertThatThrownBy(() -> login.register(id, PROOF, "rollback-test", VERSION, true, true)).isInstanceOf(Exception.class);
+            assertThat(member(user)).isNull();
+            assertThat(jdbc.queryForObject("select count(*) from mb_member where email=?", Integer.class, user.getEmail())).isZero();
+        } finally { jdbc.execute("alter table mb_member_agreement drop constraint signup_test_guard"); }
+        login.register(id, PROOF, VERSION, VERSION, true, true); assertThat(agreements(member(user))).isEqualTo(1);
+    }
+
+    @Test void existingAccountSignsInWithoutCreatingAnotherAgreement() {
+        var user = user(UUID.randomUUID().toString()); login.register(attempt(user), PROOF, VERSION, VERSION, true, true);
+        UUID id = member(user); var result = login.exchange(attempt(user), PROOF);
+        assertThat(result.get("signupRequired")).isNull(); assertThat(accounts.authenticate((String) result.get("token"))).isEqualTo(id);
+        assertThat(agreements(id)).isEqualTo(1);
+    }
+}

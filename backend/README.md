@@ -1,5 +1,13 @@
 # Tiny Days backend
 
+## Policy pages and signup
+
+`/privacy` and `/terms` are public policy pages; `/api/client/policies` reports the current document versions and whether registration is available. Review `docs/privacy-policy-draft.md` and `docs/terms-of-service-draft.md`, then run `node scripts/prepare-policies.cjs` from the repository root to regenerate the bundled policy fragments. Keep prior published versions and increment `LegalPolicyService.VERSION` when publishing changed documents.
+
+New Google users remain in a short-lived login attempt until they accept the terms and declare that they are at least 14. The server verifies the login proof, document versions and declarations before atomically creating the member, Google connection and V37 agreement row. Existing members sign in normally. Age self-declaration is not identity-based age verification; resolve any additional applicable requirements before public registration.
+
+Registration defaults to disabled while policies are drafts. After finalizing the documents, removing every `[확정 필요]` / `[공개 전 확정]` marker from the actual bundled content, regenerating it and completing publication checks, set backend environment variable `APP_LEGAL_REGISTRATION_ENABLED=true` and restart. Setting the flag alone cannot activate drafts. This setting is backend process configuration; the frontend `.env` does not configure Spring Boot.
+
 Java 21 · Spring Boot 4.2.0 · JPA · Flyway · Thymeleaf. Administrator pages follow the layout of `D:\cyh\mokdo_admin`: a plain white workspace, left navigation, searchable tables and edit forms.
 
 ## Java package layout

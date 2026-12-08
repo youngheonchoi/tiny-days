@@ -9,6 +9,7 @@ export type Profile = {
     totalEarnedPoints?: string | null
 };
 export type AuthOperation =
+        'signup' | 'policies' | 'open-policy' |
         'gift-visit'
         | 'gift-collect'
         | 'shelter-intake-state'
@@ -46,7 +47,8 @@ export type AuthOperation =
         | 'adopt-animal'
         | 'owned-animals'
         | 'owned-animal-image';
-export type PollResult = { pending: boolean; profile?: Profile };
+export type PolicyMetadata = {termsVersion: string; privacyVersion: string; registrationEnabled: boolean};
+export type PollResult = { pending: boolean; profile?: Profile; signupRequired?: boolean; policies?: PolicyMetadata };
 const base = ((import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api').replace(/\/$/, '') + '/client');
 let token = sessionStorage.getItem('tiny-days-session');
 let attempt: { id: string; verifier: string } | null = null;
@@ -78,6 +80,13 @@ async function request(route: string, body?: unknown, authorized = false) {
 
 // The browser fallback is for local web development; desktop secrets stay in the main process.
 async function webAuth(operation: AuthOperation, payload: Record<string, string>) {
+    if (operation === 'open-policy') {
+        if (!['privacy', 'terms', 'contact'].includes(payload.page)) throw new Error('문서를 확인해주세요.');
+        const url = payload.page === 'contact' ? 'mailto:okerryplatform@gmail.com' : base.replace(/\/api\/client$/, '/' + payload.page);
+        window.open(url, '_blank', 'noopener,noreferrer');
+        return null;
+    }
+    if (operation === 'policies') return request('/policies');
     if (operation === 'withdraw-account') {
         if (payload.confirmation !== '회원탈퇴') throw new Error('회원탈퇴를 정확히 입력해주세요.');
         await request('/me/withdraw', {confirmation: payload.confirmation}, true);
@@ -122,12 +131,19 @@ async function webAuth(operation: AuthOperation, payload: Record<string, string>
             throw error;
         }
     }
-    if (operation === 'poll') {
+    if (operation === 'poll' || operation === 'signup') {
         const current = attempt;
+        if (!current && operation === 'signup') throw Object.assign(new Error('가입 시간이 만료되었어요. 다시 로그인해주세요.'), {status: 410});
         if (!current) return {pending: false};
-        const result = await request('/login-attempts/' + current.id + '/exchange', {verifier: current.verifier});
+        const result = await request('/login-attempts/' + current.id + (operation === 'signup' ? '/register' : '/exchange'), {
+            verifier: current.verifier,
+            ...(operation === 'signup' ? {termsVersion: payload.termsVersion, privacyVersion: payload.privacyVersion,
+                termsAccepted: payload.termsAccepted === 'true', ageConfirmed: payload.ageConfirmed === 'true'} : {})
+        });
         if (current !== attempt) return {pending: false};
         if (result.pending) return result;
+        if (result.signupRequired) return {pending: false, signupRequired: true, policies: result.policies};
+        if (typeof result.token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(result.token)) throw new Error('로그인 결과를 확인하지 못했어요.');
         token = result.token;
         sessionStorage.setItem('tiny-days-session', token!);
         attempt = null;
@@ -173,7 +189,9 @@ async function webAuth(operation: AuthOperation, payload: Record<string, string>
     if (operation === 'equip-tile') return request('/farm/tiles/' + encodeURIComponent(payload.id) + '/equip', {}, true);
     if (operation === 'farm-name') return request('/farm', {name: payload.name}, true);
     if (operation === 'cancel') {
+        const current = attempt;
         attempt = null;
+        if (current) await request('/login-attempts/' + current.id + '/cancel', {verifier: current.verifier}).catch(() => {});
         return null;
     }
     if (operation === 'logout') {

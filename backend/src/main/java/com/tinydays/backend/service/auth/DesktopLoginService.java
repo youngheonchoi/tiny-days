@@ -10,19 +10,23 @@ import java.security.MessageDigest;
 import java.nio.charset.StandardCharsets;
 
 @Service
+@org.springframework.scheduling.annotation.EnableScheduling
 public class DesktopLoginService {
     // Short-lived browser handoffs only. Deploy behind a single instance/sticky routing.
     private final Map<UUID, Attempt> attempts = new HashMap<>();
     private final ClientAccountService accounts;
+    private final LegalPolicyService policies;
 
-    public DesktopLoginService(ClientAccountService accounts) {
+    public DesktopLoginService(ClientAccountService accounts, LegalPolicyService policies) {
         this.accounts = accounts;
+        this.policies = policies;
     }
 
     private static final class Attempt {
         final String challenge;
         final Instant expires = Instant.now().plusSeconds(300);
         UUID member;
+        ClientAccountService.GoogleIdentity signup;
         String error;
         boolean started;
 
@@ -31,8 +35,9 @@ public class DesktopLoginService {
         }
     }
 
-    private void purge() {
-        attempts.values().removeIf(a -> a.expires.isBefore(Instant.now()));
+    @org.springframework.scheduling.annotation.Scheduled(fixedDelay = 60000)
+    public synchronized void purge() {
+        attempts.values().removeIf(a -> !a.expires.isAfter(Instant.now()));
     }
 
     public synchronized UUID create(String challenge) {
@@ -69,14 +74,42 @@ public class DesktopLoginService {
         if (a != null) a.error = "Google 로그인을 완료하지 못했어요. 다시 시도해주세요.";
     }
 
-    public synchronized Map<String, Object> exchange(UUID id, String verifier) {
+    public synchronized void completeGoogle(UUID id, org.springframework.security.oauth2.core.oidc.user.OidcUser user) {
         var a = get(id);
+        if (!a.started || a.member != null || a.signup != null) throw new ResponseStatusException(HttpStatus.CONFLICT);
+        var identity = accounts.verifiedIdentity(user);
+        a.member = accounts.existingGoogleMember(identity);
+        if (a.member == null) a.signup = identity;
+    }
+
+    private void verify(Attempt a, String verifier) {
         if (verifier == null || !verifier.matches("[A-Za-z0-9_-]{43}") || !MessageDigest.isEqual(a.challenge.getBytes(StandardCharsets.US_ASCII), ClientAccountService.hash(verifier).getBytes(StandardCharsets.US_ASCII)))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+    }
+
+    public synchronized Map<String, Object> register(UUID id, String verifier, String terms, String privacy, boolean accepted, boolean ageConfirmed) {
+        var a = get(id);
+        verify(a, verifier);
+        if (a.error != null || a.signup == null) throw new ResponseStatusException(HttpStatus.CONFLICT, "다시 로그인해주세요.");
+        a.member = accounts.registerGoogle(a.signup, terms, privacy, accepted, ageConfirmed);
+        a.signup = null;
+        return exchange(id, verifier);
+    }
+
+    public synchronized void cancel(UUID id, String verifier) {
+        var a = get(id);
+        verify(a, verifier);
+        attempts.remove(id);
+    }
+
+    public synchronized Map<String, Object> exchange(UUID id, String verifier) {
+        var a = get(id);
+        verify(a, verifier);
         if (a.error != null) {
             attempts.remove(id);
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, a.error);
         }
+        if (a.signup != null) return Map.of("pending", false, "signupRequired", true, "policies", policies.metadata());
         if (a.member == null) return Map.of("pending", true);
         String token = accounts.issueSession(a.member);
         attempts.remove(id);

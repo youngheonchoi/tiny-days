@@ -38,6 +38,7 @@ public class AccountWithdrawalService {
         mapper.deleteFarm(memberId);
         mapper.revokeSessions(memberId);
         mapper.deleteSocialIdentities(memberId);
+        mapper.deleteAgreements(memberId);
         mapper.deleteMember(memberId);
     }
 }

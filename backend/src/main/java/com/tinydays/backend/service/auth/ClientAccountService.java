@@ -29,13 +29,52 @@ public class ClientAccountService {
     private final FarmRepository farms;
     private final FarmTileService tiles;
     private final SecureRandom random = new SecureRandom();
+    private final com.tinydays.backend.mapper.auth.MemberAgreementMapper agreements;
+    private final LegalPolicyService policies;
 
-    public ClientAccountService(MemberRepository m, MemberSocialRepository s, ClientSessionRepository c, FarmRepository f, FarmTileService tiles) {
+    public ClientAccountService(MemberRepository m, MemberSocialRepository s, ClientSessionRepository c, FarmRepository f, FarmTileService tiles,
+                                com.tinydays.backend.mapper.auth.MemberAgreementMapper agreements, LegalPolicyService policies) {
         members = m;
         socials = s;
         sessions = c;
         farms = f;
         this.tiles = tiles;
+        this.agreements = agreements;
+        this.policies = policies;
+    }
+
+    public record GoogleIdentity(String subject, String email) {}
+
+    public GoogleIdentity verifiedIdentity(OidcUser user) {
+        if (!Boolean.TRUE.equals(user.getEmailVerified()) || user.getEmail() == null || user.getSubject() == null || user.getSubject().length() > 255)
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "확인된 Google 이메일이 필요합니다.");
+        String issuer = user.getIssuer().toString();
+        if (!issuer.equals("https://accounts.google.com") && !issuer.equals("accounts.google.com"))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        return new GoogleIdentity(user.getSubject(), user.getEmail().strip().toLowerCase(Locale.ROOT));
+    }
+
+    @Transactional
+    public UUID existingGoogleMember(GoogleIdentity identity) {
+        var social = socials.findByProviderAndSubject("GOOGLE", identity.subject());
+        if (social.isEmpty()) return null;
+        var member = members.lockById(social.get().getMemberId()).filter(Member::isActive)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+        member.recordLogin();
+        return member.getId();
+    }
+
+    @Transactional
+    public UUID registerGoogle(GoogleIdentity identity, String terms, String privacy, boolean accepted, boolean ageConfirmed) {
+        policies.validate(terms, privacy, accepted, ageConfirmed);
+        if (socials.findByProviderAndSubject("GOOGLE", identity.subject()).isPresent() || members.findByEmail(identity.email()).isPresent())
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 가입한 계정이에요. 다시 로그인해주세요.");
+        var member = members.saveAndFlush(new Member(identity.email(), "농장주"));
+        socials.saveAndFlush(new MemberSocial(member.getId(), identity.subject()));
+        members.lockById(member.getId()).orElseThrow();
+        agreements.insert(member.getId(), terms, privacy);
+        member.recordLogin();
+        return member.getId();
     }
 
     public static String hash(String value) {

@@ -14,13 +14,16 @@ import java.util.*;
 
 @RestController
 public class ClientAuthController {
+    private final com.tinydays.backend.service.auth.LegalPolicyService legalPolicies;
     private final DesktopLoginService login;
     private final ClientAccountService accounts;
     private final boolean enabled;
 
-    public ClientAuthController(DesktopLoginService login, ClientAccountService accounts, @Value("${app.google.client-secret:}") String secret) {
+    public ClientAuthController(DesktopLoginService login, ClientAccountService accounts, @Value("${app.google.client-secret:}") String secret,
+                                com.tinydays.backend.service.auth.LegalPolicyService legalPolicies) {
         this.login = login;
         this.accounts = accounts;
+        this.legalPolicies = legalPolicies;
         enabled = !secret.isBlank();
     }
 
@@ -49,6 +52,22 @@ public class ClientAuthController {
     Map<String, Object> me(Authentication authentication) {
         return accounts.profile((UUID) authentication.getPrincipal());
     }
+
+    public record SignupForm(String verifier, String termsVersion, String privacyVersion, boolean termsAccepted, boolean ageConfirmed) {}
+
+    @PostMapping("/api/client/login-attempts/{id}/register")
+    Map<String, Object> register(@PathVariable UUID id, @RequestBody SignupForm form) {
+        return login.register(id, form.verifier(), form.termsVersion(), form.privacyVersion(), form.termsAccepted(), form.ageConfirmed());
+    }
+
+    @PostMapping("/api/client/login-attempts/{id}/cancel")
+    ResponseEntity<Void> cancel(@PathVariable UUID id, @RequestBody Map<String, String> form) {
+        login.cancel(id, form.get("verifier"));
+        return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/api/client/policies")
+    Map<String, Object> policies() { return legalPolicies.metadata(); }
 
     @PostMapping("/api/client/farm")
     Map<String, Object> farm(Authentication authentication, @RequestBody Map<String, String> form) {

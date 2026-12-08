@@ -87,6 +87,13 @@ async function createClientAuth({
     }
 
     async function handle(operation, payload = {}) {
+        if (operation === 'open-policy') {
+            if (!['privacy', 'terms', 'contact'].includes(payload.page)) throw new Error('문서를 확인해주세요.');
+            const url = payload.page === 'contact' ? 'mailto:okerryplatform@gmail.com' : new URL(base.pathname.replace(/api\/client\/$/, payload.page), base.origin).href;
+            await openExternal(url);
+            return null;
+        }
+        if (operation === 'policies') return api('policies');
         if (operation === 'withdraw-account') {
             if (payload.confirmation !== '회원탈퇴') throw new Error('회원탈퇴를 정확히 입력해주세요.');
             await api('me/withdraw', {confirmation: payload.confirmation}, true);
@@ -128,18 +135,24 @@ async function createClientAuth({
             }
             return {pending: true};
         }
-        if (operation === 'poll') {
+        if (operation === 'poll' || operation === 'signup') {
             const attempt = pending;
+            if (!attempt && operation === 'signup') throw Object.assign(new Error('가입 시간이 만료되었어요. 다시 로그인해주세요.'), {status: 410});
             if (!attempt) return {pending: false};
             let result;
             try {
-                result = await api('login-attempts/' + attempt.id + '/exchange', {verifier: attempt.verifier});
+                result = await api('login-attempts/' + attempt.id + (operation === 'signup' ? '/register' : '/exchange'), {
+                    verifier: attempt.verifier,
+                    ...(operation === 'signup' ? {termsVersion: payload.termsVersion, privacyVersion: payload.privacyVersion,
+                        termsAccepted: payload.termsAccepted === 'true', ageConfirmed: payload.ageConfirmed === 'true'} : {})
+                });
             } catch (error) {
-                if (pending === attempt) pending = null;
+                if (pending === attempt && (operation !== 'signup' || [401, 403, 410].includes(error.status))) pending = null;
                 throw error;
             }
             if (pending !== attempt) return {pending: false};
             if (result.pending) return result;
+            if (result.signupRequired) return {pending: false, signupRequired: true, policies: result.policies};
             if (typeof result.token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(result.token)) throw new Error('로그인 결과를 확인하지 못했어요.');
             token = result.token;
             pending = null;
@@ -224,7 +237,9 @@ async function createClientAuth({
             return api('farm/tiles/' + payload.id + '/equip', {}, true);
         }
         if (operation === 'cancel') {
+            const attempt = pending;
             pending = null;
+            if (attempt) await api('login-attempts/' + attempt.id + '/cancel', {verifier: attempt.verifier}).catch(() => {});
             return null;
         }
         if (operation === 'farm-name') {

@@ -1,5 +1,16 @@
 @charset "UTF-8";
 
+.policy-content{width:min(960px,calc(100% - 40px));margin:40px auto 80px}
+.policy-content h1{font-size:32px;margin-bottom:24px}
+.policy-content h2{font-size:22px;margin:32px 0 14px}
+.policy-content p{margin:12px 0;white-space:pre-line}
+.policy-preview{padding:16px;background:#fff2ce;border:1px solid #d4b971;border-radius:8px}
+.policy-table{overflow-x:auto;margin:20px 0}
+.policy-table table{border-collapse:collapse;min-width:640px;width:100%;font-size:14px}
+.policy-table th,.policy-table td{padding:12px;vertical-align:top;text-align:left;border:1px solid #dce2d4}
+.policy-table th{background:#eaf0e0}
+.site-footer nav a{text-decoration:underline}
+
 :root{color-scheme:light;--paper:#f9f8f0;--ink:#283e2b;--green:#3d6344;--muted:#626e60;--line:#dce2d4;--white:#fffef9}
 *{box-sizing:border-box}
 html{scroll-behavior:smooth;scroll-padding-top:100px}

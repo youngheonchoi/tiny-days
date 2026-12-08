@@ -258,6 +258,12 @@ class AdminIntegrationTests {
     }
 
     @Test void websiteIsPublicWhileAdminAndClientDataRemainProtected() throws Exception {
+        for (String page : List.of("privacy", "terms")) {
+            mvc.perform(get("/" + page)).andExpect(status().isOk()).andExpect(view().name("website/policy"))
+                .andExpect(content().string(containsString("공개 준비 중인 초안")))
+                .andExpect(content().string(containsString("okerryplatform@gmail.com")));
+        }
+        mvc.perform(get("/api/client/policies")).andExpect(status().isOk()).andExpect(jsonPath("$.registrationEnabled").value(false));
         mvc.perform(get("/")).andExpect(status().isOk()).andExpect(view().name("website/index"))
             .andExpect(content().string(containsString("당신의 바탕화면에")))
             .andExpect(content().string(containsString("/website/website.css")))
@@ -1749,6 +1755,7 @@ class AdminIntegrationTests {
         assertThat(farms.findById(f.farm()).orElseThrow().getExperiencePoints()).isEqualTo(100);
         gifts.collect(f.member(),readyGift(f).giftId());
         UUID other=clientAccounts.googleLogin(googleUser("withdraw-other","withdraw-other@example.com",true));
+        for (UUID agreed : List.of(f.member(), other)) jdbc.update("insert into mb_member_agreement(member_id,terms_version,privacy_version,age_confirmed,accepted_dtm) values(?, 'test', 'test', true, CURRENT_TIMESTAMP)", agreed);
         clientAccounts.createFarm(other,Map.of("name","다른회원농장"));
         gifts.collect(other,gifts.visit(other).giftId());
         jdbc.update("update gm_farm set experience_points=1000,grade='SPROUT' where member_id=?",other);
@@ -1775,7 +1782,8 @@ class AdminIntegrationTests {
             assertThat(jdbc.queryForObject("select count(*) from "+table+" where member_id=?",Integer.class,f.member())).isZero();
             assertThat(jdbc.queryForObject("select count(*) from "+table+" where member_id=?",Integer.class,other)).isEqualTo(1);
         }
-        for(String table:List.of("mb_member_social","mb_member_session")) assertThat(jdbc.queryForObject("select count(*) from "+table+" where member_id=?",Integer.class,f.member())).isZero();
+        for(String table:List.of("mb_member_social","mb_member_session","mb_member_agreement")) assertThat(jdbc.queryForObject("select count(*) from "+table+" where member_id=?",Integer.class,f.member())).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from mb_member_agreement where member_id=?",Integer.class,other)).isEqualTo(1);
         for(String table:List.of("gm_farm_gift","gm_inventory","gm_decoration_placement","gm_item_purchase","gm_animal_collection","gm_shelter_adoption")) assertThat(jdbc.queryForObject("select count(*) from "+table+" where farm_id=?",Integer.class,f.farm())).isZero();
         assertThat(ownedAnimals.findById(f.owned())).isEmpty();
         assertThat(jdbc.queryForObject("select count(*) from gm_animal_evolution where farm_animal_id=?",Integer.class,released.getId())).isZero();

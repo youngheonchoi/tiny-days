@@ -49,4 +49,8 @@ public class AccountWithdrawalMapper {
     public int deleteMember(UUID memberId) {
         return jdbc.update("delete from mb_member where member_id=?", memberId);
     }
+
+    public int deleteAgreements(UUID memberId) {
+        return jdbc.update("delete from mb_member_agreement where member_id=?", memberId);
+    }
 }

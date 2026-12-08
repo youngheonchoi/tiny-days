@@ -3270,6 +3270,16 @@ html[data-view=farm], html[data-view=farm] body, html[data-view=farm] #root {
     visibility: hidden
 }
 
+.legal-links { margin-top: 16px; font-size: 12px; color: #566447; }
+.legal-links nav { display: flex; flex-wrap: wrap; gap: 4px 12px; justify-content: center; }
+.legal-links button { background: transparent; border: 0; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; min-height: 32px; padding: 4px; }
+.legal-links button:focus-visible { outline: 2px solid #54754a; outline-offset: 2px; }
+.signup-form { display: grid; gap: 14px; text-align: left; margin-top: 20px; }
+.signup-form label { display: flex; align-items: center; gap: 10px; cursor: pointer; font-size: 14px; min-height: 36px; }
+.signup-form input[type=checkbox] { width: 18px; height: 18px; flex-shrink: 0; accent-color: #54754a; }
+.signup-form p { font-size: 13px; line-height: 1.6; }
+.auth-dialog { max-height: calc(100vh - 40px); overflow-y: auto; }
+
 .farm-gift-notice {
     position: absolute;
     left: 50%;
