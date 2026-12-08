@@ -36,17 +36,18 @@ export function useAnimalCare(loadItems = true) {
     const [actionError, setActionError] = useState('');
     const [message, setMessage] = useState('');
     const alive = useRef(false), mutating = useRef(false), generation = useRef(0);
-    const refresh = useCallback(async () => {
+    const refresh = useCallback(async (includeDetails = true) => {
         if (mutating.current) return;
         const current = ++generation.current;
         try {
             const list = await auth<CareAnimal[]>('owned-animals');
-            const shop = loadItems ? await auth<CareItem[]>('care-shop') : [];
-            const profile = loadItems ? await auth<Profile>('state') : null;
-            if (alive.current && current === generation.current) setCapacity(profile?.animalCapacity ?? null);
+            const details = loadItems && includeDetails;
+            const shop = details ? await auth<CareItem[]>('care-shop') : null;
+            const profile = details ? await auth<Profile>('state') : null;
+            if (details && alive.current && current === generation.current) setCapacity(profile?.animalCapacity ?? null);
             if (alive.current && current === generation.current) {
                 setAnimals(list);
-                setItems(shop);
+                if (shop) setItems(shop);
                 setError('');
             }
         } catch (e) {
@@ -61,11 +62,14 @@ export function useAnimalCare(loadItems = true) {
             if (!document.hidden) void refresh();
         };
         void refresh();
-        const timer = window.setInterval(update, 30000);
+        const timer = window.setInterval(() => {
+            if (!document.hidden) void refresh(false);
+        }, 30000);
         window.addEventListener('focus', update);
         window.addEventListener('care-changed', update);
         document.addEventListener('visibilitychange', update);
         const unsubscribe = window.desktop?.onAnimalsChanged(update);
+        const unsubscribeInventory = window.desktop?.onInventoryChanged(update);
         return () => {
             alive.current = false;
             generation.current++;
@@ -74,6 +78,7 @@ export function useAnimalCare(loadItems = true) {
             window.removeEventListener('care-changed', update);
             document.removeEventListener('visibilitychange', update);
             unsubscribe?.();
+            unsubscribeInventory?.();
         };
     }, [refresh]);
 
