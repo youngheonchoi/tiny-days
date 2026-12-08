@@ -14,12 +14,21 @@ public class LegalPolicyService {
     private final boolean ready;
     private final Map<String, String> pages;
     @org.springframework.beans.factory.annotation.Autowired
-    public LegalPolicyService(@Value("${app.legal.registration-enabled:false}") boolean enabled) throws java.io.IOException {
+    public LegalPolicyService(@Value("${app.legal.registration-enabled:false}") boolean enabled,
+                              @Value("${app.legal.allow-draft-registration:false}") boolean allowDraft,
+                              org.springframework.core.env.Environment environment) throws java.io.IOException {
+        this(enabled, Map.of("privacy", read("privacy"), "terms", read("terms")),
+                allowDraft && environment.matchesProfiles("local"));
+    }
+    public LegalPolicyService(boolean enabled) throws java.io.IOException {
         this(enabled, Map.of("privacy", read("privacy"), "terms", read("terms")));
     }
     LegalPolicyService(boolean enabled, Map<String, String> pages) {
+        this(enabled, pages, false);
+    }
+    private LegalPolicyService(boolean enabled, Map<String, String> pages, boolean localDraft) {
         this.pages = Map.copyOf(pages);
-        ready = enabled && pages.values().stream().noneMatch(p -> p.contains("[확정 필요") || p.contains("[공개 전 확정]"));
+        ready = enabled && (localDraft || pages.values().stream().noneMatch(p -> p.contains("[확정 필요") || p.contains("[공개 전 확정]")));
     }
     private static String read(String name) throws java.io.IOException {
         return new ClassPathResource("policies/" + name + ".html").getContentAsString(StandardCharsets.UTF_8);

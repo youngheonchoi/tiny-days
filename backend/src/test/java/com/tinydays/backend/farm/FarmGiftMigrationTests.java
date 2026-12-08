@@ -29,7 +29,7 @@ class FarmGiftMigrationTests {
             sql.executeUpdate("update gm_farm_gift set collected_count=5");
             assertThatThrownBy(()->sql.executeUpdate("update gm_farm_gift set collected_count=6")).isInstanceOf(SQLException.class);
             assertThatThrownBy(()->sql.executeUpdate("update gm_farm_gift set pending_expires_dtm=null")).isInstanceOf(SQLException.class);
-            Flyway.configure().dataSource(url,"sa","").load().migrate();
+            Flyway.configure().dataSource(url,"sa","").target("36").load().migrate();
             try(var rows=sql.executeQuery("select * from gm_farm_gift")) {
                 assertThat(rows.next()).isTrue();
                 assertThat(rows.getInt("collected_count")).isEqualTo(5);
@@ -37,6 +37,9 @@ class FarmGiftMigrationTests {
                 assertThatThrownBy(()->rows.findColumn("active_seconds")).isInstanceOf(SQLException.class);
                 assertThatThrownBy(()->rows.findColumn("pending_expires_dtm")).isInstanceOf(SQLException.class);
             }
+            Flyway.configure().dataSource(url,"sa","").load().migrate();
+            try(var rows=sql.executeQuery("select count(*) from gm_farm_gift")) { rows.next(); assertThat(rows.getInt(1)).isZero(); }
+            try(var rows=sql.executeQuery("select count(*) from gm_farm")) { rows.next(); assertThat(rows.getInt(1)).isEqualTo(1); }
             sql.executeUpdate("delete from gm_farm where farm_id='"+member+"'");
             try(var rows=sql.executeQuery("select count(*) from gm_farm_gift")) { rows.next(); assertThat(rows.getInt(1)).isZero(); }
         }

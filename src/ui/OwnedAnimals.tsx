@@ -3,15 +3,27 @@ import type {FormEvent} from 'react';
 import {useAnimalCare} from '../api/care';
 import AnimalCard from './AnimalCard';
 import Toast from './Toast';
+import {useBaskets} from '../api/baskets';
+import AnimalBaskets from './AnimalBaskets';
 import AnimalActions, {AnimalStats} from './AnimalActions';
 
-export default function OwnedAnimals({onShelter, hospital = false, pendingToy, onFinishEquip}: {
-    onShelter: () => void;
+type OwnedAnimalsProps = {
     hospital?: boolean;
     pendingToy?: string | null;
-    onFinishEquip?: () => void
+    onFinishEquip?: () => void;
+};
+
+export default function OwnedAnimals(props: OwnedAnimalsProps) {
+    const [listVersion, setListVersion] = useState(0);
+    return <OwnedAnimalsList key={listVersion} {...props}
+        onBasketOpened={() => setListVersion(version => version + 1)}/>;
+}
+
+function OwnedAnimalsList({hospital = false, pendingToy, onFinishEquip, onBasketOpened}: OwnedAnimalsProps & {
+    onBasketOpened: () => void;
 }) {
     const care = useAnimalCare();
+    const baskets = useBaskets(!hospital);
     const [equipNotice, setEquipNotice] = useState({text: '', version: 0});
     const equipLock = useRef(false);
     useEffect(() => {
@@ -56,10 +68,11 @@ export default function OwnedAnimals({onShelter, hospital = false, pendingToy, o
     return <>
         {!hospital && <div className="shelter-refresh">
             <small className="shelter-countdown" aria-label="동물 보유 수 / 최대 보유 수">
-                {care.loading ? '…' : care.animals.length} / {care.capacity ?? '…'}
+                {care.loading ? '…' : care.animals.length + (baskets.state?.baskets.length ?? 0)} / {care.capacity ?? '…'}
             </small>
         </div>}
         <section className={`owned-animals${hospital ? ' hospital-animals' : ''}`}>
+            {!hospital && baskets.error && <p role="alert">{baskets.error} <button className="text-button" onClick={() => void baskets.refresh()}>다시 확인</button></p>}
             {care.loading && <p role="status">동물을 불러오는 중…</p>}
             {!hospital && care.error && !namingAnimal && !releaseId && <div role="alert"><p>{care.error}</p>
                 <button className="secondary" onClick={() => void care.refresh()}>다시 불러오기</button>
@@ -70,13 +83,14 @@ export default function OwnedAnimals({onShelter, hospital = false, pendingToy, o
                     <p className="toy-equip-notice" role="status">장착할 동물의 장난감 칸을 눌러주세요. Esc / 우클릭으로 취소 <button
                             type="button" onClick={onFinishEquip}>취소</button></p>}
 
-            {!care.loading && !care.error && visibleAnimals.length === 0 && <div className="owned-animals-empty">
-                <p>{hospital ? '아픈 동물이 없어요.' : '아직 보유한 동물이 없어요.'}</p>{!hospital &&
-                    <button className="secondary" onClick={onShelter}>동물 보호소 가기</button>}</div>}
-            <ul className="shelter-animal-list">{visibleAnimals.map(animal => <AnimalCard
+            {!care.loading && !care.error && visibleAnimals.length === 0 && (hospital || !baskets.state?.baskets.length) && <div className="owned-animals-empty">
+                <p>{hospital ? '아픈 동물이 없어요.' : '아직 보유한 동물이 없어요.'}</p></div>}
+            <ul className="shelter-animal-list">
+                {!hospital && <AnimalBaskets baskets={baskets} onOpened={onBasketOpened}/>}
+                {visibleAnimals.map(animal => <AnimalCard
                     key={animal.ownedAnimalId + ':' + animal.id} animal={animal} imageId={animal.ownedAnimalId} owned
                     showDetails showDescription={!hospital}
-                    previewAction={!hospital && <>
+                    previewAction={!hospital && !animal.evolved && <>
                         <button className="animal-grow" type="button" aria-label={animal.name + ' 성장하기'}
                                 title={animal.canGrow ? '성장하기' : '성장 조건을 충족하면 사용할 수 있어요'}
                                 disabled={care.busy || care.loading || !animal.canGrow}

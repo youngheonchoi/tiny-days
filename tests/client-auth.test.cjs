@@ -59,14 +59,14 @@ test('cancel prevents a late signup response from installing credentials',async(
  } finally {fs.rmSync(directory,{recursive:true,force:true});}
 });
 
-test('gift bridge posts visits and validates collection IDs',async()=>{
- const directory=fs.mkdtempSync(path.join(os.tmpdir(),'tiny-days-gifts-'));
+test('basket bridge posts visits, pickup and opening and validates identifiers',async()=>{
+ const directory=fs.mkdtempSync(path.join(os.tmpdir(),'tiny-days-baskets-'));
  try {
   const calls=[];
   const auth=await createClientAuth({directory,safeStorage,openExternal:async()=>{},request:async(url,options)=>{calls.push({path:new URL(url).pathname,method:options.method});return result({collected:true});}});
-  await auth.handle('gift-visit');await auth.handle('gift-collect',{id:attemptId});
-  assert.deepEqual(calls,[{path:'/api/client/farm/gifts/visit',method:'POST'},{path:'/api/client/farm/gifts/'+attemptId+'/collect',method:'POST'}]);
-  await assert.rejects(auth.handle('gift-collect',{id:'../me'})); assert.equal(calls.length,2);
+  await auth.handle('basket-visit');await auth.handle('basket-collect',{id:attemptId});await auth.handle('basket-open',{id:attemptId});
+  assert.deepEqual(calls,[{path:'/api/client/farm/baskets/visit',method:'POST'},{path:'/api/client/farm/baskets/'+attemptId+'/collect',method:'POST'},{path:'/api/client/farm/baskets/'+attemptId+'/open',method:'POST'}]);
+  await assert.rejects(auth.handle('basket-collect',{id:'../me'}));await assert.rejects(auth.handle('basket-open',{id:'../me'})); assert.equal(calls.length,3);
  } finally { fs.rmSync(directory,{recursive:true,force:true}); }
 });
 test('native login keeps proof/token out of renderer results and restores encrypted sessions',async()=>{

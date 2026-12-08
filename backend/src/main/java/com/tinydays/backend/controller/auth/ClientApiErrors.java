@@ -6,7 +6,7 @@ import org.springframework.http.ResponseEntity;
 
 import java.util.Map;
 
-@RestControllerAdvice(assignableTypes = {ClientAuthController.class, AccountOverviewController.class, AccountWithdrawalController.class, com.tinydays.backend.controller.world.ClientWorldController.class, com.tinydays.backend.controller.animal.ClientAnimalShelterController.class, com.tinydays.backend.controller.animal.ClientShelterIntakeController.class, com.tinydays.backend.controller.animal.ClientOwnedAnimalController.class})
+@RestControllerAdvice(assignableTypes = {com.tinydays.backend.controller.farm.ClientAnimalBasketController.class, ClientAuthController.class, AccountOverviewController.class, AccountWithdrawalController.class, com.tinydays.backend.controller.world.ClientWorldController.class, com.tinydays.backend.controller.animal.ClientAnimalShelterController.class, com.tinydays.backend.controller.animal.ClientShelterIntakeController.class, com.tinydays.backend.controller.animal.ClientOwnedAnimalController.class})
 public class ClientApiErrors {
     @ExceptionHandler(ResponseStatusException.class)
     ResponseEntity<Map<String, String>> error(ResponseStatusException e) {

@@ -12,7 +12,7 @@ import growBubble from '../assets/bubbles/grow.png';
 export type CareAnimal = Animal & {
     ownedAnimalId: string; fullness: number; health: number; intimacy: number;
     bubble: 'HEALTH' | 'HUNGER' | 'PET' | 'GROW' | null; nextPetAt: string | null; nextCheckAt: string;
-    toyItemId: string | null; canGrow: boolean; carePoints: number; petGain: number; canName: boolean; serverTime?: string;
+    toyItemId: string | null; canGrow: boolean; evolved: boolean; carePoints: number; petGain: number; canName: boolean; serverTime?: string;
 };
 export type CareItem = {
     id: string; name: string; description: string; type: 'TOY' | 'STRUCTURE' | 'MAP_TILE'; price: string;

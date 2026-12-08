@@ -109,6 +109,12 @@ async function createClientAuth({
             if (typeof payload.id !== 'string' || !/^[a-f0-9-]{36}$/i.test(payload.id)) throw new Error('게시물을 확인해주세요.');
             return api('posts/' + payload.id);
         }
+        if (operation === 'basket-visit') return api('farm/baskets/visit', {}, true);
+        if (operation === 'basket-collect' || operation === 'basket-open') {
+            const uuid = value => typeof value === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(value);
+            if (!uuid(payload.id)) throw new Error('올바른 바구니를 선택해주세요.');
+            return api('farm/baskets/' + payload.id + (operation === 'basket-open' ? '/open' : '/collect'), {}, true);
+        }
         if (operation === 'gift-visit') return api('farm/gifts/visit', {}, true);
         if (operation === 'gift-collect') {
             if (typeof payload.id !== 'string' || !/^[a-f0-9-]{36}$/i.test(payload.id)) throw new Error('선물을 확인해주세요.');

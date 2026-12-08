@@ -3296,3 +3296,14 @@ html[data-view=farm], html[data-view=farm] body, html[data-view=farm] #root {
     white-space: nowrap;
     pointer-events: none
 }
+
+.basket-card .shelter-animal-preview img { image-rendering: pixelated; }
+.basket-progress label { grid-template-columns: 36px minmax(0, 1fr) 32px; }
+.basket-progress label > b { white-space: nowrap; }
+
+.basket-card .shelter-animal-description { font-size: 11px; line-height: 1.5; color: #8b7252; }
+
+.sidebar-legal { margin-top: auto; padding-top: 24px; }
+.sidebar-legal .legal-links { margin-top: 0; font-size: 11px; color: #826242; }
+.sidebar-legal .legal-links nav { flex-direction: column; align-items: flex-start; gap: 0; padding-top: 0; border-top: 0; }
+.sidebar-legal .legal-links button { padding: 4px 0; min-height: 28px; }

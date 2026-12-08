@@ -18,16 +18,12 @@ public class ClientAnimalShelterController {
 
     @GetMapping
     public List<AnimalShelterService.Visitor> list(Authentication authentication) {
-        return shelter.list((UUID) authentication.getPrincipal());
+        return List.of();
     }
 
     @PostMapping("/{id}/adopt")
     public List<AnimalShelterService.Owned> adopt(Authentication authentication, @PathVariable UUID id) {
-        try {
-            return shelter.adopt((UUID) authentication.getPrincipal(), id);
-        } catch (org.springframework.dao.DataIntegrityViolationException exception) {
-            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT, "동물 정보가 변경됐어요. 목록을 다시 확인해주세요.");
-        }
+        throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.GONE, "새 동물은 농장에 도착하는 바구니에서 만날 수 있어요.");
     }
 
     @GetMapping("/{id}/image")

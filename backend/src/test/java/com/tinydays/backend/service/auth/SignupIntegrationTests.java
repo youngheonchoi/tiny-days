@@ -27,6 +27,7 @@ class SignupIntegrationTests {
     @Autowired DesktopLoginService login;
     @Autowired ClientAccountService accounts;
     @Autowired AccountWithdrawalService withdrawal;
+    @Autowired com.tinydays.backend.service.farm.AnimalBasketService baskets;
     @Autowired MemberRepository members;
     @Autowired JdbcTemplate jdbc;
     @Autowired MockMvc mvc;
@@ -94,13 +95,23 @@ class SignupIntegrationTests {
         var first = user(UUID.randomUUID().toString()); var other = user(UUID.randomUUID().toString());
         String token = (String) login.register(attempt(first), PROOF, VERSION, VERSION, true, true).get("token");
         UUID id = member(first);
+        accounts.createFarm(id,Map.of("name","첫농장"));
+        var drop=baskets.visit(id);
+        baskets.collect(id,com.tinydays.backend.service.farm.AnimalBasketService.sourceId(drop.arrivalAt()));
+        UUID oldFarm=jdbc.queryForObject("select farm_id from gm_farm where member_id=?",UUID.class,id);
         login.register(attempt(other), PROOF, VERSION, VERSION, true, true); UUID otherId = member(other);
         withdrawal.withdraw(id, "회원탈퇴");
         assertThat(agreements(id)).isZero(); assertThat(members.existsById(id)).isFalse(); assertThat(agreements(otherId)).isEqualTo(1);
         assertThatThrownBy(() -> accounts.authenticate(token)).isInstanceOf(ResponseStatusException.class);
         login.register(attempt(first), PROOF, VERSION, VERSION, true, true);
+        for(String table:List.of("gm_basket_schedule","gm_animal_basket"))
+            assertThat(jdbc.queryForObject("select count(*) from "+table+" where farm_id=?",Integer.class,oldFarm)).isZero();
         UUID fresh = member(first); assertThat(fresh).isNotEqualTo(id); assertThat(agreements(fresh)).isEqualTo(1);
         assertThat(jdbc.queryForObject("select count(*) from gm_farm where member_id=?", Integer.class, fresh)).isZero();
+        accounts.createFarm(fresh,Map.of("name","다시시작농장"));
+        assertThat(jdbc.queryForObject("select points from gm_farm where member_id=?", Long.class, fresh)).isZero();
+        assertThat(baskets.visit(fresh).first()).isTrue();
+        assertThat(baskets.visit(fresh).baskets()).isEmpty();
     }
 
     @Test void memberDeletionFailureRollsBackAgreementDeletionAndSessionRevocation() {
@@ -124,6 +135,21 @@ class SignupIntegrationTests {
             assertThat(jdbc.queryForObject("select count(*) from mb_member where email=?", Integer.class, user.getEmail())).isZero();
         } finally { jdbc.execute("alter table mb_member_agreement drop constraint signup_test_guard"); }
         login.register(id, PROOF, VERSION, VERSION, true, true); assertThat(agreements(member(user))).isEqualTo(1);
+    }
+
+    @Test void signupWaitsForChosenFarmNameAndResumesAfterLoggingInAgain() {
+        var user = user(UUID.randomUUID().toString());
+        login.register(attempt(user), PROOF, VERSION, VERSION, true, true);
+        UUID id = member(user);
+        assertThat(accounts.profile(id).get("farmName")).isNull();
+        assertThat(jdbc.queryForObject("select count(*) from gm_farm where member_id=?", Integer.class, id)).isZero();
+        login.exchange(attempt(user), PROOF);
+        assertThat(accounts.profile(id).get("farmName")).isNull();
+        assertThat(accounts.createFarm(id, Map.of("name", "내가정한이름")).get("farmName")).isEqualTo("내가정한이름");
+        assertThat(accounts.createFarm(id, Map.of("name", "중복생성")).get("farmName")).isEqualTo("내가정한이름");
+        assertThat(jdbc.queryForObject("select count(*) from gm_farm where member_id=?", Integer.class, id)).isEqualTo(1);
+        assertThat(baskets.visit(id).first()).isTrue();
+        assertThat(baskets.visit(id).baskets()).isEmpty();
     }
 
     @Test void existingAccountSignsInWithoutCreatingAnotherAgreement() {

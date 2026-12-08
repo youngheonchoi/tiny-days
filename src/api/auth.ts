@@ -10,7 +10,7 @@ export type Profile = {
 };
 export type AuthOperation =
         'signup' | 'policies' | 'open-policy' |
-        'gift-visit'
+        'basket-visit' | 'basket-collect' | 'basket-open' | 'gift-visit'
         | 'gift-collect'
         | 'shelter-intake-state'
         | 'adopt-shelter-intake'
@@ -97,6 +97,8 @@ async function webAuth(operation: AuthOperation, payload: Record<string, string>
     }
     if (operation === 'board-posts') return request('/posts?page=' + encodeURIComponent(payload.page || '0') + (payload.category ? '&category=' + encodeURIComponent(payload.category) : ''));
     if (operation === 'board-post') return request('/posts/' + encodeURIComponent(payload.id));
+    if (operation === 'basket-visit') return request('/farm/baskets/visit', {}, true);
+    if (operation === 'basket-collect' || operation === 'basket-open') return request('/farm/baskets/' + encodeURIComponent(payload.id) + (operation === 'basket-open' ? '/open' : '/collect'), {}, true);
     if (operation === 'gift-visit') return request('/farm/gifts/visit', {}, true);
     if (operation === 'gift-collect') return request('/farm/gifts/' + encodeURIComponent(payload.id) + '/collect', {}, true);
     if (operation === 'account-overview') return request('/me/overview', undefined, true);

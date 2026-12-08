@@ -16,6 +16,7 @@ export default function App() {
     const authRevision = useRef(0);
     const [loginOpen, setLoginOpen] = useState(false);
     const [farmSetupOpen, setFarmSetupOpen] = useState(false);
+    const [farmIntroOpen, setFarmIntroOpen] = useState(false);
     const [pending, setPending] = useState(false);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
@@ -105,17 +106,22 @@ export default function App() {
     }, [pending]);
     const needsFarmName = Boolean(farmSetupOpen && profile?.authenticated && !profile.farmName);
     useEffect(() => {
-        if (profile?.authenticated) setLoginOpen(false);
-        if (!profile?.authenticated || profile.farmName) setFarmSetupOpen(false);
+        if (profile?.authenticated) {
+            setLoginOpen(false);
+            setFarmSetupOpen(!profile.farmName);
+        } else {
+            setFarmSetupOpen(false);
+            setFarmIntroOpen(false);
+        }
     }, [profile]);
     useEffect(() => {
         const dialog = dialogRef.current;
-        if (loginOpen || needsFarmName) {
+        if (loginOpen || needsFarmName || farmIntroOpen) {
             if (!dialog?.open) dialog?.showModal();
         } else {
             dialog?.close();
         }
-    }, [loginOpen, needsFarmName]);
+    }, [loginOpen, needsFarmName, farmIntroOpen]);
 
     function closeLogin() {
         loginAttempt.current++;
@@ -124,6 +130,7 @@ export default function App() {
         void auth('cancel').catch(() => {});
         setLoginOpen(false);
         setFarmSetupOpen(false);
+        setFarmIntroOpen(false);
         setError('');
     }
 
@@ -180,8 +187,28 @@ export default function App() {
         setBusy(true);
         try {
             setProfile(await auth<Profile>('farm-name', {name: farmName.trim()}));
+            setFarmIntroOpen(true);
         } catch (error) {
             if ((error as { status?: number }).status === 401) setProfile({authenticated: false});
+            setError((error as Error).message);
+        } finally {
+            setBusy(false);
+        }
+    }
+
+    async function openNewFarm() {
+        if (busy) return;
+        setBusy(true);
+        setError('');
+        try {
+            if (window.desktop) await window.desktop.openFarm();
+            else {
+                const farmWindow = window.open('/?view=farm', '_blank');
+                if (!farmWindow) throw new Error('팝업 차단을 해제하고 농장을 열어주세요.');
+                farmWindow.opener = null;
+            }
+            setFarmIntroOpen(false);
+        } catch (error) {
             setError((error as Error).message);
         } finally {
             setBusy(false);
@@ -208,9 +235,8 @@ export default function App() {
             });
         }} loginFeedback={!loginOpen && <>
             {error && <p className="auth-error" role="alert">{error}</p>}
-            <LegalLinks/>
         </>}/>
-        <dialog ref={dialogRef} className="auth-dialog" aria-label={needsFarmName ? '농장 이름 설정' : signup ? '가입 안내' : '로그인 안내'}
+        <dialog ref={dialogRef} className="auth-dialog" aria-label={farmIntroOpen ? '첫 바구니 안내' : needsFarmName ? '농장 이름 설정' : signup ? '가입 안내' : '로그인 안내'}
                 onCancel={event => {
                     event.preventDefault();
                     if (!busy) closeLogin();
@@ -219,7 +245,12 @@ export default function App() {
             </button>
             <section className={'auth-content' + (profile?.authenticated ? ' onboarding' : '')}>
                 {profile === null ?
-                        <span className="sr-only" role="status">로그인 상태 확인 중</span> : profile.authenticated ? <>
+                        <span className="sr-only" role="status">로그인 상태 확인 중</span> : profile.authenticated && farmIntroOpen ? <>
+                            <h2>{profile.farmName} 농장이 준비됐어요!</h2>
+                            <p>농장을 열고 바닥에 놓인 동물 바구니를 눌러 받아주세요.</p>
+                            <p>받은 바구니는 ‘내 동물’에서 확인할 수 있어요. 첫 바구니는 바로 ‘나와 볼래?’를 눌러 새 친구를 만날 수 있어요.</p>
+                            <button className="primary" onClick={() => void openNewFarm()} disabled={busy}>{busy ? '여는 중…' : '농장 열기'}</button>
+                        </> : profile.authenticated ? <>
                             <h2>농장 이름을 지어주세요</h2>
                             <form onSubmit={createFarm}>
                                 <label className="sr-only" htmlFor="farmName">농장 이름</label>
@@ -236,20 +267,17 @@ export default function App() {
                         </> : signup ? <>
                             <h2>Tiny Days 가입</h2>
                             <p>이용약관과 개인정보처리방침을 확인해주세요.</p>
-                            <LegalLinks/>
+                            <LegalLinks showContact={false}/>
                             <form className="signup-form" onSubmit={completeSignup}>
                                 <label><input type="checkbox" checked={termsAccepted} disabled={busy} onChange={e => setTermsAccepted(e.target.checked)}/>이용약관에 동의합니다 (필수)</label>
                                 <label><input type="checkbox" checked={ageConfirmed} disabled={busy} onChange={e => setAgeConfirmed(e.target.checked)}/>만 14세 이상입니다 (필수)</label>
                                 <p>개인정보처리방침에서 계정·게임 기록의 처리 내용을 확인할 수 있습니다.</p>
-                                {!signup.registrationEnabled && <p role="status">가입 안내를 준비하고 있어요. 문서는 초안으로 열람할 수 있습니다.</p>}
-                                <button className="primary" type="submit" disabled={busy || !signup.registrationEnabled || !termsAccepted || !ageConfirmed}>{busy ? '가입 중…' : '동의하고 가입하기'}</button>
-                                <button type="button" className="text-button" disabled={busy} onClick={closeLogin}>가입 취소</button>
+                                <button className="primary" type="submit" disabled={busy || !termsAccepted || !ageConfirmed}>{busy ? '가입 중…' : '동의하고 가입하기'}</button>
                             </form>
                         </> : <>
                             <p className="login-description">다른 메뉴를 이용하려면 로그인해주세요.</p>
                             <button className="google-login" onClick={login} disabled={busy}>
                                 <GoogleIcon/><span>{busy ? '로그인 준비 중…' : 'Google 로그인'}</span></button>
-                            <LegalLinks/>
                         </>}
                 {error && <p className="auth-error" role="alert">{error}</p>}
             </section>

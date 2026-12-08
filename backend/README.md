@@ -6,7 +6,9 @@
 
 New Google users remain in a short-lived login attempt until they accept the terms and declare that they are at least 14. The server verifies the login proof, document versions and declarations before atomically creating the member, Google connection and V37 agreement row. Existing members sign in normally. Age self-declaration is not identity-based age verification; resolve any additional applicable requirements before public registration.
 
-Registration defaults to disabled while policies are drafts. After finalizing the documents, removing every `[확정 필요]` / `[공개 전 확정]` marker from the actual bundled content, regenerating it and completing publication checks, set backend environment variable `APP_LEGAL_REGISTRATION_ENABLED=true` and restart. Setting the flag alone cannot activate drafts. This setting is backend process configuration; the frontend `.env` does not configure Spring Boot.
+Local development (`SPRING_PROFILES_ACTIVE=local`) enables signup with draft policies using `app.legal.registration-enabled=true` and `app.legal.allow-draft-registration=true`. The draft override is restricted to the local profile; version validation, both required declarations, agreement persistence and withdrawal remain active. Set either local property to false to disable draft signup.
+
+Outside the local profile, registration defaults to disabled while policies are drafts. After finalizing the documents, removing every `[확정 필요]` / `[공개 전 확정]` marker from the actual bundled content, regenerating it and completing publication checks, set backend environment variable `APP_LEGAL_REGISTRATION_ENABLED=true` and restart. Setting the flag alone cannot activate drafts. This setting is backend process configuration; the frontend `.env` does not configure Spring Boot.
 
 Java 21 · Spring Boot 4.2.0 · JPA · Flyway · Thymeleaf. Administrator pages follow the layout of `D:\cyh\mokdo_admin`: a plain white workspace, left navigation, searchable tables and edit forms.
 

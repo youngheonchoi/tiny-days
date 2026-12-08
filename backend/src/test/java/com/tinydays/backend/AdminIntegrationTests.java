@@ -87,6 +87,7 @@ class AdminIntegrationTests {
     @Autowired MemberSocialRepository socials;
     @Autowired FarmRepository farms;
     @Autowired com.tinydays.backend.service.farm.FarmGiftService gifts;
+    @Autowired com.tinydays.backend.service.farm.AnimalBasketService baskets;
     @Autowired FarmInventoryRepository tileInventory;
     @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
     @Autowired DecorationService decorations;
@@ -468,8 +469,7 @@ class AdminIntegrationTests {
         clearInvocations(storage);
         mvc.perform(get("/api/client/shelter/animals")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/client/shelter/animals").header("Authorization","Bearer "+token))
-            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))
-            .andExpect(jsonPath("$[?(@.active == false)]").value(org.hamcrest.Matchers.hasSize(0)));
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
         verifyNoInteractions(storage);
         when(storage.read(asset.getObjectKey())).thenReturn(png().getBytes());
         mvc.perform(get("/api/client/shelter/animals/"+shown+"/image")).andExpect(status().isUnauthorized());
@@ -492,14 +492,14 @@ class AdminIntegrationTests {
         String token=clientAccounts.issueSession(member),stranger=clientAccounts.issueSession(other);
         mvc.perform(post("/api/client/shelter/animals/"+animal+"/adopt")).andExpect(status().isUnauthorized());
         mvc.perform(post("/api/client/shelter/animals/"+animal+"/adopt").header("Authorization","Bearer "+token))
-            .andExpect(status().isConflict());
+            .andExpect(status().isGone());
         clientAccounts.createFarm(member,Map.of("name","입양농장"));
         clientAccounts.createFarm(other,Map.of("name","별도농장"));
         mvc.perform(post("/api/client/shelter/animals/"+inactive.getId()+"/adopt").header("Authorization","Bearer "+token))
-            .andExpect(status().isConflict());
-        for(int retry=0;retry<2;retry++) mvc.perform(post("/api/client/shelter/animals/"+animal+"/adopt").header("Authorization","Bearer "+token))
-            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].id").value(animal.toString()))
-            .andExpect(jsonPath("$[0].growthStage").doesNotExist());
+            .andExpect(status().isGone());
+        var drop = baskets.visit(member);
+        var received = baskets.collect(member, com.tinydays.backend.service.farm.AnimalBasketService.sourceId(drop.arrivalAt()));
+        for (int retry=0;retry<2;retry++) baskets.open(member,received.baskets().getFirst().id());
         assertThat(ownedAnimals.count()).isEqualTo(1);
         var owned=ownedAnimals.findAll().getFirst();
         mvc.perform(get("/api/client/farm/animals").header("Authorization","Bearer "+token))
@@ -508,7 +508,7 @@ class AdminIntegrationTests {
             .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
         mvc.perform(get("/api/client/farm/animals")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/client/shelter/animals").header("Authorization","Bearer "+token))
-            .andExpect(status().isOk()).andExpect(jsonPath("$[0].owned").value(true));
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
         when(storage.read(asset.getObjectKey())).thenReturn(png().getBytes());
         mvc.perform(get("/api/client/farm/animals/"+owned.getId()+"/image").header("Authorization","Bearer "+token))
             .andExpect(status().isOk()).andExpect(jsonPath("$.frameCount").value(4));
@@ -1533,7 +1533,8 @@ class AdminIntegrationTests {
         assertThat(gifts.visit(stranger).giftId()).isEqualTo(gift.giftId());
         jdbc.update("update gm_farm_gift set collected_count=4 where farm_id=?",f.farm());
         mvc.perform(post("/api/client/farm/gifts/"+gift.giftId()+"/collect").header("Authorization","Bearer "+f.token()))
-            .andExpect(status().isOk()).andExpect(jsonPath("$.collected").value(true)).andExpect(jsonPath("$.remaining").value(0));
+            .andExpect(status().isGone());
+        assertThat(gifts.collect(f.member(),gift.giftId()).collected()).isTrue();
         assertThat(gifts.collect(f.member(),gift.giftId()).collected()).isFalse();
         assertThat(gifts.visit(f.member()).giftId()).isNull();
         var farm=farms.findById(f.farm()).orElseThrow();
@@ -1595,6 +1596,7 @@ class AdminIntegrationTests {
         UUID unfinished=service.createChild(f.animal(),Map.of("code","unfinished","name","미완성","active","true","probability","50"));
         assertThat(care.list(f.member()).getFirst().canGrow()).isFalse();
         jdbc.update("update gm_animal set active=false where animal_id=?",unfinished);
+        assertThat(care.list(f.member()).getFirst().evolved()).isFalse();
         assertThat(care.list(f.member()).getFirst().canGrow()).isTrue();
         assertThat(care.list(f.member()).getFirst().bubble()).isEqualTo("PET");
         assertThat(care.act(f.member(),f.owned(),"pet",null).animals().getFirst().bubble()).isEqualTo("GROW");
@@ -1604,6 +1606,7 @@ class AdminIntegrationTests {
         jdbc.update("update gm_farm_animal set state_check_dtm=?,fullness=100 where farm_animal_id=?",Instant.now(),f.owned());
         var result=care.act(f.member(),f.owned(),"grow",null).animals().getFirst(); assertThat(result.id()).isEqualTo(child); assertThat(result.ownedAnimalId()).isEqualTo(f.owned());
         assertThat(result.carePoints()).isEqualTo(10); assertThat(result.canGrow()).isFalse();
+        assertThat(result.evolved()).isTrue();
         assertThat(result.intimacy()).isZero();
         assertThat(result.fullness()).isEqualTo(100); assertThat(result.health()).isEqualTo(100);
         assertThat(ownedAnimals.findById(f.owned()).orElseThrow().getIntimacy()).isZero();
@@ -1990,5 +1993,116 @@ class AdminIntegrationTests {
         return mvc.perform(multipart("/admin/animals/" + id + "/assets").file(file)
             .param("stage", "1").param("action", "IDLE").param("frameWidth", "16").param("frameHeight", "16")
             .param("frameCount", count).param("fps", "6").with(user(LOGIN).roles("ADMIN")).with(csrf()));
+    }
+
+    private void basketAnimalImage(CareFixture f) {
+        var asset=new AnimalAsset(f.animal(),1,AnimalAction.IDLE);
+        asset.replace("basket-test.png",16,16,16,16,1,1,100);
+        assets.saveAndFlush(asset);
+    }
+    @Test void basketPickupAndOpeningAreAtomicIdempotentAndScopedToOwner() throws Exception {
+        var f=careFixture(); basketAnimalImage(f);
+        var first=baskets.visit(f.member());
+        UUID source=com.tinydays.backend.service.farm.AnimalBasketService.sourceId(first.arrivalAt());
+        mvc.perform(post("/api/client/farm/baskets/visit")).andExpect(status().isUnauthorized());
+        var received=baskets.collect(f.member(),source);
+        UUID id=received.baskets().getFirst().id();
+        UUID other=clientAccounts.googleLogin(googleUser("basket-other","basket-other@example.com",true));
+        clientAccounts.createFarm(other,Map.of("name","바구니다른농장"));
+        assertThatThrownBy(()->baskets.open(other,id)).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        assertThat(baskets.visit(other).baskets()).isEmpty();
+        for(int i=0;i<2;i++) mvc.perform(post("/api/client/farm/baskets/"+id+"/open").header("Authorization","Bearer "+f.token()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.baskets.length()").value(0));
+        assertThat(ownedAnimals.findByFarmId(f.farm())).hasSize(2);
+        assertThat(farms.findById(f.farm()).orElseThrow().getPoints()).isZero();
+        assertThat(baskets.collect(f.member(),source).baskets()).isEmpty();
+        assertThat(ownedAnimals.findByFarmId(f.farm())).hasSize(2);
+        jdbc.update("update mb_member_session set expires_dtm=? where member_id=?",Instant.now().minusSeconds(1),f.member());
+        mvc.perform(post("/api/client/farm/baskets/visit").header("Authorization","Bearer "+f.token())).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/client/farm/baskets/"+source+"/collect").header("Authorization","Bearer "+f.token())).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/client/farm/baskets/"+id+"/open").header("Authorization","Bearer "+f.token())).andExpect(status().isUnauthorized());
+    }
+    @Test void basketOpeningAndPickupRollBackEntirelyOnPersistenceFailure() {
+        var f=careFixture(); basketAnimalImage(f); var first=baskets.visit(f.member());
+        UUID source=com.tinydays.backend.service.farm.AnimalBasketService.sourceId(first.arrivalAt());
+        jdbc.execute("alter table gm_basket_schedule add constraint basket_schedule_guard check(first_basket=true)");
+        try {
+            assertThatThrownBy(()->baskets.collect(f.member(),source)).isInstanceOf(Exception.class);
+            assertThat(baskets.visit(f.member()).baskets()).isEmpty();
+            assertThat(baskets.visit(f.member()).first()).isTrue();
+        } finally { jdbc.execute("alter table gm_basket_schedule drop constraint basket_schedule_guard"); }
+        UUID id=baskets.collect(f.member(),source).baskets().getFirst().id();
+        jdbc.execute("alter table gm_animal_basket add constraint basket_open_guard check(opened_dtm is null)");
+        try {
+            assertThatThrownBy(()->baskets.open(f.member(),id)).isInstanceOf(Exception.class);
+            assertThat(ownedAnimals.findByFarmId(f.farm())).hasSize(1);
+            assertThat(baskets.visit(f.member()).baskets()).hasSize(1);
+        } finally { jdbc.execute("alter table gm_animal_basket drop constraint basket_open_guard"); }
+        baskets.open(f.member(),id);
+        assertThat(ownedAnimals.findByFarmId(f.farm())).hasSize(2);
+    }
+    @Test void basketWithdrawalRollsBackAndThenDeletesOnlyOwnersScheduleAndBaskets() throws Exception {
+        var f=careFixture();
+        var first=baskets.visit(f.member());
+        baskets.collect(f.member(),com.tinydays.backend.service.farm.AnimalBasketService.sourceId(first.arrivalAt()));
+        UUID other=clientAccounts.googleLogin(googleUser("basket-survivor","basket-survivor@example.com",true));
+        clientAccounts.createFarm(other,Map.of("name","남는바구니농장"));
+        var otherDrop=baskets.visit(other);
+        var otherState=baskets.collect(other,com.tinydays.backend.service.farm.AnimalBasketService.sourceId(otherDrop.arrivalAt()));
+        jdbc.execute("create table basket_withdraw_guard(farm_id uuid references gm_farm(farm_id))");
+        try {
+            jdbc.update("insert into basket_withdraw_guard values(?)",f.farm());
+            assertThatThrownBy(()->mvc.perform(post("/api/client/me/withdraw").header("Authorization","Bearer "+f.token()).contentType("application/json").content("{\"confirmation\":\"회원탈퇴\"}"))).isInstanceOf(Exception.class);
+            assertThat(baskets.visit(f.member()).baskets()).hasSize(1);
+            assertThat(clientAccounts.authenticate(f.token())).isEqualTo(f.member());
+        } finally { jdbc.execute("drop table basket_withdraw_guard"); }
+        mvc.perform(post("/api/client/me/withdraw").header("Authorization","Bearer "+f.token()).contentType("application/json").content("{\"confirmation\":\"회원탈퇴\"}")).andExpect(status().isNoContent());
+        for(String table:List.of("gm_animal_basket","gm_basket_schedule"))
+            assertThat(jdbc.queryForObject("select count(*) from "+table+" where farm_id=?",Integer.class,f.farm())).isZero();
+        assertThat(baskets.visit(other).baskets()).isEqualTo(otherState.baskets());
+        assertThat(animals.existsById(f.animal())).isTrue();
+        assertThatThrownBy(()->baskets.visit(f.member())).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+    }
+    @Test void simultaneousBasketPickupAndOpeningCreateOneAnimal() throws Exception {
+        var f=careFixture(); basketAnimalImage(f); var first=baskets.visit(f.member());
+        UUID source=com.tinydays.backend.service.farm.AnimalBasketService.sourceId(first.arrivalAt());
+        try(var executor=java.util.concurrent.Executors.newFixedThreadPool(4)) {
+            var tasks=new ArrayList<java.util.concurrent.Future<?>>();
+            for(int i=0;i<4;i++) tasks.add(executor.submit(()->baskets.collect(f.member(),source)));
+            for(var task:tasks) task.get();
+            var pending=baskets.visit(f.member()).baskets(); assertThat(pending).hasSize(1);
+            tasks.clear();
+            for(int i=0;i<4;i++) tasks.add(executor.submit(()->baskets.open(f.member(),pending.getFirst().id())));
+            for(var task:tasks) task.get();
+        }
+        assertThat(ownedAnimals.findByFarmId(f.farm())).hasSize(2);
+        assertThat(baskets.visit(f.member()).baskets()).isEmpty();
+    }
+
+    @Test void basketsReserveShelterAdoptionCapacityAndNoFarmAccountsCreateNoBaskets() throws Exception {
+        var f=careFixture();
+        intakeService.release(f.member(),f.owned(),"새 가족을 찾아요");
+        jdbc.update("update gm_shelter_intake set published=true,reg_dtm=?",Instant.now().minusSeconds(86400));
+        UUID receiver=clientAccounts.googleLogin(googleUser("basket-capacity","basket-capacity@example.com",true));
+        assertThatThrownBy(()->baskets.visit(receiver)).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        assertThat(jdbc.queryForObject("select count(*) from gm_basket_schedule",Integer.class)).isZero();
+        clientAccounts.createFarm(receiver,Map.of("name","바구니한도농장"));
+        UUID farm=farms.findByMemberId(receiver).orElseThrow().getId();
+        for(int i=0;i<3;i++) {
+            if(i>0) jdbc.update("update gm_basket_schedule set arrival_dtm=? where farm_id=?",java.sql.Timestamp.from(Instant.now().minusSeconds(i)),farm);
+            var drop=baskets.visit(receiver);
+            baskets.collect(receiver,com.tinydays.backend.service.farm.AnimalBasketService.sourceId(drop.arrivalAt()));
+        }
+        jdbc.update("update gm_basket_schedule set arrival_dtm=? where farm_id=?",java.sql.Timestamp.from(Instant.now().minusSeconds(4)),farm);
+        var fullDrop=baskets.visit(receiver);
+        UUID fullSource=com.tinydays.backend.service.farm.AnimalBasketService.sourceId(fullDrop.arrivalAt());
+        mvc.perform(post("/api/client/farm/baskets/"+fullSource+"/collect").header("Authorization","Bearer "+clientAccounts.issueSession(receiver)))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.message").value("동물칸이 가득 차서 바구니를 받을 수 없어요. 먼저 빈자리를 마련해주세요."));
+        assertThat(baskets.visit(receiver).arrivalAt()).isEqualTo(fullDrop.arrivalAt());
+        var intake=intakeService.state(receiver).entries().getFirst();
+        assertThatThrownBy(()->intakeService.adopt(receiver,intake.intakeId())).hasMessageContaining("3마리");
+        assertThat(ownedAnimals.findByFarmId(farm)).isEmpty();
+        assertThat(baskets.visit(receiver).baskets()).hasSize(3);
     }
 }

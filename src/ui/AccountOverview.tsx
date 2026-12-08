@@ -4,7 +4,6 @@ import type {Profile} from '../api/auth';
 import FarmGradeIcon from './FarmGradeIcon';
 import Toast from './Toast';
 import MenuTitle from './MenuTitle';
-import LegalLinks from './LegalLinks';
 
 type Overview = {
     profile: Profile;
@@ -111,7 +110,6 @@ export default function AccountOverview({onWithdrawn}: { onWithdrawn: () => void
                 </button>
             </div>
         </>}
-        <LegalLinks/>
         {withdrawOpen && <WithdrawDialog onClose={() => setWithdrawOpen(false)} onWithdrawn={onWithdrawn}/>}
     </section>;
 }

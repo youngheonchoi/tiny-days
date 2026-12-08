@@ -2,6 +2,7 @@ import {useEffect, useState} from 'react';
 import type {ReactNode} from 'react';
 import type {Profile} from '../api/auth';
 import GoogleIcon from './GoogleIcon';
+import LegalLinks from './LegalLinks';
 import FarmTileInventory from './FarmTileInventory';
 import AnimalShelter from './AnimalShelter';
 import OwnedAnimals from './OwnedAnimals';
@@ -158,6 +159,7 @@ export default function Dashboard({
             <nav aria-label="주 메뉴">{menus.map(item => <button key={item}
                                                               className={menu === item ? 'nav-item active' : 'nav-item'}
                                                               onClick={() => selectMenu(item)}>{item}</button>)}</nav>
+            <footer className="sidebar-legal"><LegalLinks/></footer>
         </aside>
         <main className="main">
             {menu !== '내 정보' && <div className="menu-page-heading"><MenuTitle key={menu} title={menu}/></div>}
@@ -174,18 +176,14 @@ export default function Dashboard({
                 </div>
                 <AnimalStatusSummary hasFarm={!!profile?.authenticated && !!profile.farmName}/>
             </> : menu === '내 정보' ? <AccountOverview onWithdrawn={onWithdrawn}/> : menu === '동물병원' ?
-                    <OwnedAnimals hospital onShelter={() => selectMenu('동물 보호소')}/> : menu === '상점' ?
+                    <OwnedAnimals hospital/> : menu === '상점' ?
                             <CareShop/> : menu === '가방' ? <FarmTileInventory onEquipToy={id => {
                                 setPendingToy(id);
                                 selectMenu('내 동물');
                             }}/> : menu === '도감' ? <AnimalCollection/> : menu === '동물 보호소' ?
-                                    <AnimalShelter hasFarm={!!profile?.farmName} onRequireFarm={onRequireFarm}
-                                                   onAdopted={() => selectMenu('내 동물')}/> : menu === '내 동물' ?
+                                    <AnimalShelter hasFarm={!!profile?.farmName} onRequireFarm={onRequireFarm}/> : menu === '내 동물' ?
                                             <OwnedAnimals pendingToy={pendingToy}
-                                                          onFinishEquip={() => setPendingToy(null)} onShelter={() => {
-                                                setPendingToy(null);
-                                                selectMenu('동물 보호소');
-                                            }}/> :
+                                                          onFinishEquip={() => setPendingToy(null)}/> :
                                             <section className="empty-panel"><span className="pill">COMING SOON</span>
                                                 <h2>{menu === '내 정보' ? '나의 계정' : `${menu} 화면을 준비하고 있어요.`}</h2><p>이 기능을
                                                     준비하고 있어요.<br/>게임 기능은 순차적으로 준비하고 있어요.</p>
