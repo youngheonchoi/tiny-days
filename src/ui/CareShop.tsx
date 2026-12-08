@@ -37,7 +37,7 @@ function ItemImage({item}: { item: CareItem }) {
 }
 
 export default function CareShop() {
-    const care = useAnimalCare();
+    const care = useAnimalCare(true, {loadAnimals: false});
     const [category, setCategory] = useState<CareItem['type']>('STRUCTURE');
     const visibleItems = care.items.filter(item => item.type === category);
     return <section className="care-shop">

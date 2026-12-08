@@ -28,7 +28,7 @@ export const bubbles = {
     GROW: {image: growBubble, label: '성장할 수 있어요', width: 1261, height: 1247, viewBox: '245 269 772 752'},
 };
 
-export function useAnimalCare(loadItems = true) {
+export function useAnimalCare(loadItems = true, {loadAnimals = true}: {loadAnimals?: boolean} = {}) {
     const [snapshot, setSnapshot] = useState<{animals: CareAnimal[]; receivedAt: number}>({animals: [], receivedAt: 0});
     const [clock, setClock] = useState(() => performance.now());
     const setAnimals = (animals: CareAnimal[]) => {
@@ -50,13 +50,13 @@ export function useAnimalCare(loadItems = true) {
         if (mutating.current) return;
         const current = ++generation.current;
         try {
-            const list = await auth<CareAnimal[]>('owned-animals');
+            const list = loadAnimals ? await auth<CareAnimal[]>('owned-animals') : null;
             const details = loadItems;
             const shop = details ? await auth<CareItem[]>('care-shop') : null;
-            const profile = details ? await auth<Profile>('state') : null;
+            const profile = details && loadAnimals ? await auth<Profile>('state') : null;
             if (details && alive.current && current === generation.current) setCapacity(profile?.animalCapacity ?? null);
             if (alive.current && current === generation.current) {
-                setAnimals(list);
+                if (list) setAnimals(list);
                 if (shop) setItems(shop);
                 setError('');
             }
@@ -65,7 +65,7 @@ export function useAnimalCare(loadItems = true) {
         } finally {
             if (alive.current && current === generation.current) setLoading(false);
         }
-    }, [loadItems]);
+    }, [loadItems, loadAnimals]);
     useEffect(() => {
         alive.current = true;
         const update = () => {
@@ -95,12 +95,13 @@ export function useAnimalCare(loadItems = true) {
     }, [refresh]);
 
     useEffect(() => {
+        if (!loadAnimals) return;
         // Local repaint only; no server requests from this timer.
         const timer = window.setInterval(() => {
             if (!document.hidden) setClock(performance.now());
         }, 1000);
         return () => window.clearInterval(timer);
-    }, []);
+    }, [loadAnimals]);
 
     async function change(operation: () => Promise<string>) {
         if (mutating.current) return false;
