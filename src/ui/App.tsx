@@ -113,7 +113,7 @@ export default function App() {
             setFarmSetupOpen(false);
             setFarmIntroOpen(false);
         }
-    }, [profile]);
+    }, [profile?.authenticated, profile?.farmName]);
     useEffect(() => {
         const dialog = dialogRef.current;
         if (loginOpen || needsFarmName || farmIntroOpen) {
@@ -246,9 +246,9 @@ export default function App() {
             <section className={'auth-content' + (profile?.authenticated ? ' onboarding' : '')}>
                 {profile === null ?
                         <span className="sr-only" role="status">로그인 상태 확인 중</span> : profile.authenticated && farmIntroOpen ? <>
-                            <h2>{profile.farmName} 농장이 준비됐어요!</h2>
+                            <h2>농장이 준비됐어요!</h2>
                             <p>농장을 열고 바닥에 놓인 동물 바구니를 눌러 받아주세요.</p>
-                            <p>받은 바구니는 ‘내 동물’에서 확인할 수 있어요. 첫 바구니는 바로 ‘나와 볼래?’를 눌러 새 친구를 만날 수 있어요.</p>
+                            <p>받은 바구니는 "내 동물" 메뉴에서 확인할 수 있어요.</p>
                             <button className="primary" onClick={() => void openNewFarm()} disabled={busy}>{busy ? '여는 중…' : '농장 열기'}</button>
                         </> : profile.authenticated ? <>
                             <h2>농장 이름을 지어주세요</h2>

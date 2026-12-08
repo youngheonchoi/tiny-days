@@ -14,13 +14,7 @@
 </head>
 <body>
 <a class="skip-link" href="#main">본문으로 바로가기</a>
-<header class="site-header">
-    <div class="header-inner">
-        <a class="brand" th:href="@{/}" aria-label="Tiny Days 처음으로">
-            <img th:src="@{/website/images/logo.png}" alt="Tiny Days" width="2146" height="736">
-        </a>
-    </div>
-</header>
+<header th:replace="~{website/fragments :: header}"></header>
 <main id="main">
     <section class="hero" aria-labelledby="hero-title">
         <div class="hero-copy">
@@ -78,6 +72,6 @@
         <p>오늘도 당신의 하루가 조금 더 다정해지기를</p>
     </section>
 </main>
-<footer class="site-footer"><div class="footer-inner"><a th:href="@{/}" class="footer-brand">Tiny Days</a><nav aria-label="이용 안내"><a th:href="@{/terms}">이용약관</a> · <a th:href="@{/privacy}">개인정보처리방침</a> · <a href="mailto:okerryplatform@gmail.com">문의하기</a></nav><span>© Tiny Days</span></div></footer>
+<footer th:replace="~{website/fragments :: footer}"></footer>
 </body>
 </html>

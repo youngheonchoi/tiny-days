@@ -55,7 +55,8 @@ export default function Dashboard({
     loginFeedback: ReactNode
 }) {
     const [selectedMenu, setMenu] = useState<string>('대시보드');
-    const menu = profile?.authenticated ? selectedMenu : '대시보드';
+    const hasFarm = Boolean(profile?.authenticated && profile.farmName);
+    const menu = hasFarm ? selectedMenu : '대시보드';
     const [pendingToy, setPendingToy] = useState<string | null>(null);
     useEffect(() => {
         if (selectedMenu !== '내 동물') setPendingToy(null);
@@ -104,6 +105,10 @@ export default function Dashboard({
     function selectMenu(item: string) {
         if (item !== '대시보드' && !profile?.authenticated) {
             onRequireLogin();
+            return;
+        }
+        if (item !== '대시보드' && !hasFarm) {
+            onRequireFarm();
             return;
         }
         setMenu(item);
@@ -159,7 +164,7 @@ export default function Dashboard({
             <nav aria-label="주 메뉴">{menus.map(item => <button key={item}
                                                               className={menu === item ? 'nav-item active' : 'nav-item'}
                                                               onClick={() => selectMenu(item)}>{item}</button>)}</nav>
-            <footer className="sidebar-legal"><LegalLinks/></footer>
+            <footer className="sidebar-legal"><LegalLinks sidebar/></footer>
         </aside>
         <main className="main">
             {menu !== '내 정보' && <div className="menu-page-heading"><MenuTitle key={menu} title={menu}/></div>}

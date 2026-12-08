@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<body>
+<header th:fragment="header" class="site-header">
+    <div class="header-inner">
+        <a class="brand" th:href="@{/}" aria-label="Tiny Days 처음으로">
+            <img th:src="@{/website/images/logo.png}" alt="Tiny Days" width="2146" height="736">
+        </a>
+    </div>
+</header>
+<footer th:fragment="footer" class="site-footer">
+    <div class="footer-inner">
+        <a th:href="@{/}" class="footer-brand" aria-label="Tiny Days 처음으로">
+            <img th:src="@{/website/images/logo.png}" alt="Tiny Days" width="2146" height="736">
+        </a>
+        <nav aria-label="이용 안내">
+            <a th:href="@{/terms}">이용약관</a>
+            <a th:href="@{/privacy}">개인정보처리방침</a>
+            <a href="mailto:okerryplatform@gmail.com">문의하기</a>
+        </nav>
+    </div>
+</footer>
+</body>
+</html>

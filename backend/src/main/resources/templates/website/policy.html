@@ -6,7 +6,7 @@
     <link rel="stylesheet" th:href="@{/website/website.css}">
 </head>
 <body>
-<header class="site-header"><div class="header-inner"><a th:href="@{/}">Tiny Days</a><nav aria-label="정책"><a th:href="@{/privacy}">개인정보처리방침</a> · <a th:href="@{/terms}">이용약관</a></nav></div></header>
+<header th:replace="~{website/fragments :: header}"></header>
 <main class="policy-content">
     <h1 th:text="${title}">정책</h1>
     <p class="policy-preview" th:if="${!policy.registrationEnabled}">공개 준비 중인 초안입니다. 아직 가입에 적용되지 않으며 내용이 변경될 수 있습니다.</p>
@@ -14,5 +14,5 @@
     <!-- Only bundled, escaped policy fragments; never user-supplied HTML. -->
     <article th:utext="${body}"></article>
 </main>
-<footer class="site-footer"><div class="footer-inner"><a th:href="@{/}">Tiny Days</a><a href="mailto:okerryplatform@gmail.com">문의하기</a></div></footer>
+<footer th:replace="~{website/fragments :: footer}"></footer>
 </body></html>
