@@ -199,6 +199,7 @@ else {
             openExternal: url => shell.openExternal(url),
             onProfile: profile => {
                 if (dashboard && !dashboard.isDestroyed()) dashboard.webContents.send('auth:profile-changed', profile);
+                if (farm && !farm.isDestroyed()) farm.webContents.send('auth:profile-changed', profile);
                 if (!profile.authenticated || !profile.farmName) {
                     hideFarm();
                     decorationToPlace = null;
@@ -266,7 +267,7 @@ else {
             farmEditing = editing;
             if (!adjustment) farm.setIgnoreMouseEvents(!editing, {forward: true});
         });
-        ipcMain.handle('farm:profile', event => trusted(event, farm) ? clientAuth.state() : null);
+        ipcMain.handle('farm:profile', event => trusted(event, farm) ? clientAuth.getProfile() : null);
         ipcMain.handle('farm:name', event => trusted(event, farm) ? clientAuth.getProfile().farmName || '작은 농장' : '');
         ipcMain.handle('app:quit', (event) => {
             if (trusted(event, dashboard) || trusted(event, farm)) app.quit();

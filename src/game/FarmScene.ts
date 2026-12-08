@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import {FarmSign} from './FarmSign';
+import type {Profile} from '../api/auth';
 
 export class FarmScene extends Phaser.Scene {
     private clouds: Phaser.GameObjects.Graphics[] = [];
@@ -22,17 +23,13 @@ export class FarmScene extends Phaser.Scene {
             return cloud;
         });
         this.sign = new FarmSign(this, '작은 농장');
-        const refreshProfile = () => {
-            window.desktop?.getFarmProfile().then(profile => {
-                if (!this.sys.isActive() || !profile?.authenticated) return;
-                if (profile.farmName) this.sign.setFarmName(profile.farmName);
-                this.sign.setGrade(profile.farmGrade);
-            }).catch(() => {
-            });
+        const displayProfile = (profile: Profile) => {
+            if (!this.sys.isActive() || !profile?.authenticated) return;
+            if (profile.farmName) this.sign.setFarmName(profile.farmName);
+            this.sign.setGrade(profile.farmGrade);
         };
-        refreshProfile();
-        const unsubscribeProfile = window.desktop?.onAnimalsChanged(refreshProfile);
-        this.time.addEvent({delay: 30000, loop: true, callback: refreshProfile});
+        const unsubscribeProfile = window.desktop?.onProfileChanged(displayProfile);
+        window.desktop?.getFarmProfile().then(displayProfile).catch(() => {});
         this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => unsubscribeProfile?.());
         const move = (event: MouseEvent) => {
             this.pointer = {x: event.clientX, y: event.clientY};
