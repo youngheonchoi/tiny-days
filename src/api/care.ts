@@ -3,6 +3,7 @@ import {auth} from './auth';
 import type {Profile} from './auth';
 import type {Animal} from '../ui/AnimalCard';
 import {animalAt} from './care-clock';
+import {createActivationRefresh} from './activation-refresh';
 import sickBubble from '../assets/bubbles/sick.png';
 import hungryBubble from '../assets/bubbles/hungry.png';
 import heartBubble from '../assets/bubbles/heart.png';
@@ -70,20 +71,24 @@ export function useAnimalCare(loadItems = true) {
         const update = () => {
             if (!document.hidden) void refresh();
         };
+        const activationChanged = createActivationRefresh(
+            () => !document.hidden && document.hasFocus(), update);
         void refresh();
         window.addEventListener('online', update);
-        window.addEventListener('focus', update);
+        window.addEventListener('focus', activationChanged);
+        window.addEventListener('blur', activationChanged);
         window.addEventListener('care-changed', update);
-        document.addEventListener('visibilitychange', update);
+        document.addEventListener('visibilitychange', activationChanged);
         const unsubscribe = window.desktop?.onAnimalsChanged(update);
         const unsubscribeInventory = window.desktop?.onInventoryChanged(update);
         return () => {
             alive.current = false;
             generation.current++;
             window.removeEventListener('online', update);
-            window.removeEventListener('focus', update);
+            window.removeEventListener('focus', activationChanged);
+            window.removeEventListener('blur', activationChanged);
             window.removeEventListener('care-changed', update);
-            document.removeEventListener('visibilitychange', update);
+            document.removeEventListener('visibilitychange', activationChanged);
             unsubscribe?.();
             unsubscribeInventory?.();
         };
