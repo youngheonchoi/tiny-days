@@ -25,7 +25,6 @@ export default function Farm() {
         let disposed = false;
         let running = false;
         let refreshPending = false;
-        let retry: number | undefined;
 
         async function refreshFloor() {
             if (disposed || document.hidden) return;
@@ -34,7 +33,6 @@ export default function Farm() {
                 return;
             }
             running = true;
-            window.clearTimeout(retry);
             try {
                 const tile = await auth<FloorTile>('floor');
                 if (!disposed) {
@@ -43,10 +41,7 @@ export default function Farm() {
                 }
             } catch {
                 if (!disposed) {
-                    setFloorError('농장 바닥 이미지를 불러오지 못했어요. 잠시 후 다시 시도합니다.');
-                    retry = window.setTimeout(() => {
-                        void refreshFloor();
-                    }, 60000);
+                    setFloorError('농장 바닥 이미지를 불러오지 못했어요. 농장을 다시 열어주세요.');
                 }
             } finally {
                 running = false;
@@ -65,7 +60,6 @@ export default function Farm() {
         const unsubscribe = window.desktop?.onFloorChanged(onVisible);
         return () => {
             disposed = true;
-            window.clearTimeout(retry);
             document.removeEventListener('visibilitychange', onVisible);
             unsubscribe?.();
         };
