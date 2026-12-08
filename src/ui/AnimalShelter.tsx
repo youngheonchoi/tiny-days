@@ -24,21 +24,23 @@ export default function AnimalShelter({hasFarm, onRequireFarm, onAdopted}: {
     const adoptingRef = useRef(false);
     const mounted = useRef(false);
     useEffect(() => {
-        let nextRefresh = nextShelterRefresh();
-        const refresh = () => setRetry(value => value + 1);
-        const timer = window.setInterval(() => {
-            if (Date.now() >= nextRefresh) {
-                nextRefresh = nextShelterRefresh();
-                refresh();
-            }
-        }, 1000);
+        let timer: number;
+        const schedule = () => {
+            window.clearTimeout(timer);
+            timer = window.setTimeout(refresh, Math.max(1, nextShelterRefresh() - Date.now()));
+        };
+        const refresh = () => {
+            if (!document.hidden) setRetry(value => value + 1);
+            schedule();
+        };
+        schedule();
         window.addEventListener('focus', refresh);
         const onVisible = () => {
-            if (!document.hidden) refresh();
+            refresh();
         };
         document.addEventListener('visibilitychange', onVisible);
         return () => {
-            window.clearInterval(timer);
+            window.clearTimeout(timer);
             window.removeEventListener('focus', refresh);
             document.removeEventListener('visibilitychange', onVisible);
         };
