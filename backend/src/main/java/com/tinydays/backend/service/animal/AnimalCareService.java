@@ -58,7 +58,7 @@ public class AnimalCareService {
 
     public record State(UUID id, UUID ownedAnimalId, String name, String description, boolean active, boolean hasImage,
                         int fullness, int health, int intimacy, String bubble, Instant nextPetAt, Instant nextCheckAt,
-                        UUID toyItemId, boolean canGrow, long carePoints, int petGain, boolean canName) {
+                        UUID toyItemId, boolean canGrow, long carePoints, int petGain, boolean canName, Instant serverTime) {
     }
 
     public record Result(List<State> animals, String points, String message) {
@@ -131,7 +131,7 @@ public class AnimalCareService {
             String bubble = e.getHealth() < 100 ? "HEALTH" : e.getFullness() < 100 ? "HUNGER" : e.petReady(now) ? "PET" : grow ? "GROW" : null;
             return new State(a.id(), a.ownedAnimalId(), a.name(), a.description(), a.active(), a.hasImage(),
                     e.getFullness(), e.getHealth(), e.getIntimacy(), bubble, e.getPettedAt() == null ? null : e.getPettedAt().plusSeconds(3600),
-                    e.getCheckedAt().plusSeconds(3600), e.getToyItemId(), grow, root(animal).getCarePoints(), toyGain(e.getToyItemId()), e.getCustomName() == null);
+                    e.getCheckedAt().plusSeconds(3600), e.getToyItemId(), grow, root(animal).getCarePoints(), toyGain(e.getToyItemId()), e.getCustomName() == null, now);
         }).toList();
     }
 

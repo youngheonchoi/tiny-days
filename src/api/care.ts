@@ -2,6 +2,7 @@ import {useCallback, useEffect, useRef, useState} from 'react';
 import {auth} from './auth';
 import type {Profile} from './auth';
 import type {Animal} from '../ui/AnimalCard';
+import {animalAt} from './care-clock';
 import sickBubble from '../assets/bubbles/sick.png';
 import hungryBubble from '../assets/bubbles/hungry.png';
 import heartBubble from '../assets/bubbles/heart.png';
@@ -10,7 +11,7 @@ import growBubble from '../assets/bubbles/grow.png';
 export type CareAnimal = Animal & {
     ownedAnimalId: string; fullness: number; health: number; intimacy: number;
     bubble: 'HEALTH' | 'HUNGER' | 'PET' | 'GROW' | null; nextPetAt: string | null; nextCheckAt: string;
-    toyItemId: string | null; canGrow: boolean; carePoints: number; petGain: number; canName: boolean;
+    toyItemId: string | null; canGrow: boolean; carePoints: number; petGain: number; canName: boolean; serverTime?: string;
 };
 export type CareItem = {
     id: string; name: string; description: string; type: 'TOY' | 'STRUCTURE' | 'MAP_TILE'; price: string;
@@ -27,7 +28,15 @@ export const bubbles = {
 };
 
 export function useAnimalCare(loadItems = true) {
-    const [animals, setAnimals] = useState<CareAnimal[]>([]);
+    const [snapshot, setSnapshot] = useState<{animals: CareAnimal[]; receivedAt: number}>({animals: [], receivedAt: 0});
+    const [clock, setClock] = useState(() => performance.now());
+    const setAnimals = (animals: CareAnimal[]) => {
+        const receivedAt = performance.now();
+        setSnapshot({animals, receivedAt});
+        setClock(receivedAt);
+    };
+    const animals = snapshot.animals.map(animal => animalAt(animal,
+        Date.parse(animal.serverTime ?? '') + Math.max(0, clock - snapshot.receivedAt)));
     const [items, setItems] = useState<CareItem[]>([]);
     const [capacity, setCapacity] = useState<number | null>(null);
     const [loading, setLoading] = useState(true);
@@ -36,12 +45,12 @@ export function useAnimalCare(loadItems = true) {
     const [actionError, setActionError] = useState('');
     const [message, setMessage] = useState('');
     const alive = useRef(false), mutating = useRef(false), generation = useRef(0);
-    const refresh = useCallback(async (includeDetails = true) => {
+    const refresh = useCallback(async () => {
         if (mutating.current) return;
         const current = ++generation.current;
         try {
             const list = await auth<CareAnimal[]>('owned-animals');
-            const details = loadItems && includeDetails;
+            const details = loadItems;
             const shop = details ? await auth<CareItem[]>('care-shop') : null;
             const profile = details ? await auth<Profile>('state') : null;
             if (details && alive.current && current === generation.current) setCapacity(profile?.animalCapacity ?? null);
@@ -62,9 +71,7 @@ export function useAnimalCare(loadItems = true) {
             if (!document.hidden) void refresh();
         };
         void refresh();
-        const timer = window.setInterval(() => {
-            if (!document.hidden) void refresh(false);
-        }, 30000);
+        window.addEventListener('online', update);
         window.addEventListener('focus', update);
         window.addEventListener('care-changed', update);
         document.addEventListener('visibilitychange', update);
@@ -73,7 +80,7 @@ export function useAnimalCare(loadItems = true) {
         return () => {
             alive.current = false;
             generation.current++;
-            clearInterval(timer);
+            window.removeEventListener('online', update);
             window.removeEventListener('focus', update);
             window.removeEventListener('care-changed', update);
             document.removeEventListener('visibilitychange', update);
@@ -81,6 +88,14 @@ export function useAnimalCare(loadItems = true) {
             unsubscribeInventory?.();
         };
     }, [refresh]);
+
+    useEffect(() => {
+        // Local repaint only; no server requests from this timer.
+        const timer = window.setInterval(() => {
+            if (!document.hidden) setClock(performance.now());
+        }, 1000);
+        return () => window.clearInterval(timer);
+    }, []);
 
     async function change(operation: () => Promise<string>) {
         if (mutating.current) return false;
@@ -119,7 +134,7 @@ export function useAnimalCare(loadItems = true) {
     };
     const releaseAnimal = (id: string, reason: string) => change(async () => {
         const result = await auth<{ message: string }>('release-animal', {id, reason});
-        if (alive.current) setAnimals(current => current.filter(animal => animal.ownedAnimalId !== id));
+        if (alive.current) setSnapshot(current => ({...current, animals: current.animals.filter(animal => animal.ownedAnimalId !== id)}));
         return result.message;
     });
     const purchases = useRef(new Map<string, string>());
