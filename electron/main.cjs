@@ -226,6 +226,9 @@ else {
                 const data = await clientAuth.handle(operation, payload || {});
                 if (['animal-care', 'buy-care-item'].includes(operation)) {
                     for (const target of [farm, dashboard]) if (target && !target.isDestroyed()) {
+                        // Farm feeding applies the returned animal snapshot directly.
+                        if (operation === 'animal-care' && payload?.action === 'feed'
+                                && target === farm && event.sender === target.webContents) continue;
                         target.webContents.send('farm:animals-changed');
                         target.webContents.send('inventory:changed');
                     }

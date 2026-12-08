@@ -101,11 +101,14 @@ export function useFarmFeeding(options: Options) {
             latest.current.onEaten(animalId, result);
             setError('');
         }).catch(e => {
-            if (alive.current) setError((e as Error).message);
+            if (alive.current) {
+                setError((e as Error).message);
+                // A failed response may still have committed; reconcile only then.
+                window.dispatchEvent(new Event('care-changed'));
+            }
         })
                 .finally(() => {
                     claiming.current.delete(dropId);
-                    if (alive.current) window.dispatchEvent(new Event('care-changed'));
                 });
     };
     return {
