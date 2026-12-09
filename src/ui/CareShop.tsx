@@ -8,7 +8,6 @@ import type {FloorTile} from '../game/FarmFloor';
 
 const categories: { type: CareItem['type']; name: string }[] = [
     {type: 'STRUCTURE', name: '장식'}, {type: 'MAP_TILE', name: '바닥'},
-    {type: 'TOY', name: '장난감'},
 ];
 const categoryName = (type: CareItem['type']) => categories.find(category => category.type === type)!.name;
 

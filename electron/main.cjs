@@ -224,7 +224,7 @@ else {
             };
             try {
                 const data = await clientAuth.handle(operation, payload || {});
-                if (['animal-care', 'buy-care-item', 'basket-collect', 'basket-open'].includes(operation)) {
+                if (['walk-start', 'animal-care', 'buy-care-item', 'basket-collect', 'basket-open'].includes(operation)) {
                     for (const target of [farm, dashboard]) if (target && !target.isDestroyed()) {
                         // Farm feeding applies the returned animal snapshot directly.
                         if (operation === 'animal-care' && payload?.action === 'feed'

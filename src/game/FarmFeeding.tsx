@@ -1,3 +1,4 @@
+import Toast from '../ui/Toast';
 import {useEffect, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 import type {CSSProperties, RefObject} from 'react';
@@ -146,7 +147,7 @@ export function FarmFeedControls({feeding, floorHeight, controlHost}: {
                                              feeding.place(Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)),
                                                      Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height)));
                                          }}><span>클릭해서 먹이 놓기 · 30초 뒤 사라져요 · Esc / 우클릭으로 종료</span></div>}
-        {feeding.error && <p className="farm-food-notice" role="alert">{feeding.error}</p>}
+        <Toast message={feeding.error}/>
     </>;
 }
 

@@ -110,6 +110,13 @@ async function createClientAuth({
             return api('posts/' + payload.id);
         }
         if (operation === 'basket-visit') return api('farm/baskets/visit', {}, true);
+        if (operation === 'walk-state') return api('farm/walks', undefined, true);
+        if (operation === 'care-equipment') return api('farm/animals/equipment', undefined, true);
+        if (operation === 'walk-start') {
+            const uuid = value => typeof value === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(value);
+            if (!uuid(payload.id) || !uuid(payload.placeId) || !uuid(payload.requestId)) throw new Error('산책할 동물과 장소를 선택해주세요.');
+            return api('farm/walks', {id: payload.id, placeId: payload.placeId, requestId: payload.requestId}, true);
+        }
         if (operation === 'basket-collect' || operation === 'basket-open') {
             const uuid = value => typeof value === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(value);
             if (!uuid(payload.id)) throw new Error('올바른 바구니를 선택해주세요.');

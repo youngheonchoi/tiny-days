@@ -1,3 +1,4 @@
+import Toast from '../ui/Toast';
 import {useEffect, useRef, useState} from 'react';
 import type {PointerEvent, KeyboardEvent} from 'react';
 import Phaser from 'phaser';
@@ -163,6 +164,6 @@ export default function Farm() {
         {handle('left', '왼쪽 끝으로 농장 너비 조절', 'farm-resize farm-resize-left')}
         {handle('right', '오른쪽 끝으로 농장 너비 조절', 'farm-resize farm-resize-right')}
         {handle('move', '농장 좌우 이동', 'farm-move')}
-        {(error || floorError) && <div className="farm-layout-error" role="status">{error || floorError}</div>}
+        <Toast message={error || floorError}/>
     </div>;
 }

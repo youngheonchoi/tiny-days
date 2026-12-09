@@ -6,6 +6,21 @@ const base = {
 };
 const at = async (animal, time) => (await import('../src/api/care-clock.ts')).animalAt(animal, Date.parse(time));
 
+test('walking snapshots suppress farm interactions and await authoritative return stats', async () => {
+    const walking = {...base, fullness: 30, intimacy: 99, walkEndsAt: '2026-12-07T23:30:00Z'};
+    for (const time of ['2026-12-07T23:29:59Z', '2026-12-08T01:00:00Z']) {
+        const state = await at(walking, time);
+        assert.equal(state.fullness, 30);
+        assert.equal(state.intimacy, 99);
+        assert.equal(state.canGrow, false);
+        assert.equal(state.bubble, null);
+        assert.equal(state.walkEndsAt, walking.walkEndsAt);
+    }
+    const returned = {...walking, walkEndsAt: null, fullness: 0, intimacy: 100,
+        serverTime: '2026-12-07T23:30:00Z', nextCheckAt: '2026-12-08T00:30:00Z'};
+    assert.equal((await at(returned, '2026-12-08T00:00:00Z')).health, 80);
+});
+
 test('pet cooldown and hunger change at their exact boundaries without mutating the server snapshot', async () => {
     assert.equal((await at(base, '2026-12-07T22:59:59Z')).bubble, 'GROW');
     assert.equal((await at(base, '2026-12-07T23:00:00Z')).bubble, 'PET');

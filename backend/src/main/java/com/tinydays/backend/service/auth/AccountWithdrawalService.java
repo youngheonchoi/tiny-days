@@ -31,6 +31,7 @@ public class AccountWithdrawalService {
         mapper.deleteIntakeDays(memberId);
         // Preserve animals already entrusted to the shelter, but remove the former owner's traces.
         mapper.deleteEvolutionHistory(memberId);
+        mapper.deleteWalkHistory(memberId);
         mapper.anonymizeIntakeReasons(memberId);
         mapper.detachShelteredAnimals(memberId);
         // Farm cascade deletes experience, grade, basket schedule and pending/opened baskets.

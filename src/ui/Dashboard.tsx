@@ -6,6 +6,7 @@ import LegalLinks from './LegalLinks';
 import FarmTileInventory from './FarmTileInventory';
 import AnimalShelter from './AnimalShelter';
 import OwnedAnimals from './OwnedAnimals';
+import AnimalWalks from './AnimalWalks';
 import AnimalCollection from './AnimalCollection';
 import ShelterRefreshCountdown from './ShelterRefreshCountdown';
 import logo from '../assets/tiny-days-logo.png';
@@ -34,7 +35,7 @@ function bannerForTime() {
     return nightBanner;
 }
 
-const menus = ['대시보드', '내 동물', '동물 보호소', '동물병원', '상점', '가방', '도감'] as const;
+const menus = ['대시보드', '내 동물', '가방', '상점', '동물병원', '산책', '동물 보호소', '도감'] as const;
 export default function Dashboard({
                                       profile,
                                       onWithdrawn,
@@ -181,7 +182,7 @@ export default function Dashboard({
                 </div>
                 <AnimalStatusSummary hasFarm={!!profile?.authenticated && !!profile.farmName}/>
             </> : menu === '내 정보' ? <AccountOverview onWithdrawn={onWithdrawn}/> : menu === '동물병원' ?
-                    <OwnedAnimals hospital/> : menu === '상점' ?
+                    <OwnedAnimals hospital/> : menu === '산책' ? <AnimalWalks/> : menu === '상점' ?
                             <CareShop/> : menu === '가방' ? <FarmTileInventory onEquipToy={id => {
                                 setPendingToy(id);
                                 selectMenu('내 동물');

@@ -1,3 +1,4 @@
+import Toast from '../ui/Toast';
 import {useEffect, useState} from 'react';
 import basketImage from '../assets/animal-basket.png';
 import {useBaskets} from '../api/baskets';
@@ -23,6 +24,6 @@ export default function FarmBaskets({floorHeight}: {floorHeight: number}) {
                 <img src={basketImage} width="30" height="30" alt="" draggable={false}/>
             </button>}
         </div>
-        {(baskets.error || notice) && <p className="farm-gift-notice" role="status">{baskets.error || notice}</p>}
+        <Toast message={baskets.error || notice}/>
     </>;
 }

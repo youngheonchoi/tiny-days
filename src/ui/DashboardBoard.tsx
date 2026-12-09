@@ -103,8 +103,7 @@ export default function DashboardBoard() {
                     <time dateTime={post.createdAt}>{day(post.createdAt)}</time>
                 </button>
             </li>)}
-            {!loading && error && !data?.items.length &&
-                    <li className="dashboard-post-placeholder" role="status">소식을 불러오지 못했어요. 새로고침해주세요.</li>}
+
             {!data && loading && <li className="dashboard-post-placeholder" role="status">소식을 불러오는 중…</li>}
             {!loading && !error && !data?.items.length &&
                     <li className="dashboard-post-placeholder">아직 등록된 소식이 없어요.</li>}

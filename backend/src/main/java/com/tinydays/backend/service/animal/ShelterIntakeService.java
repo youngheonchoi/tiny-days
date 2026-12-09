@@ -25,13 +25,15 @@ public class ShelterIntakeService {
     private final FarmRepository farms;
     private final FarmAnimalRepository owned;
     private final AnimalCollectionService collection;
+    private final AnimalCareService care;
 
-    public ShelterIntakeService(ShelterIntakeMapper mapper, MemberRepository members, FarmRepository farms, FarmAnimalRepository owned, AnimalCollectionService collection) {
+    public ShelterIntakeService(ShelterIntakeMapper mapper, MemberRepository members, FarmRepository farms, FarmAnimalRepository owned, AnimalCollectionService collection, AnimalCareService care) {
         this.mapper = mapper;
         this.members = members;
         this.farms = farms;
         this.owned = owned;
         this.collection = collection;
+        this.care = care;
     }
 
     private String reason(String reason) {
@@ -48,6 +50,8 @@ public class ShelterIntakeService {
         var animal = owned.findById(id).filter(a -> farm.getId().equals(a.getFarmId()))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         if (animal.isSheltered()) return;
+        if (animal.isWalking(Instant.now())) throw new ResponseStatusException(HttpStatus.CONFLICT,"산책에서 돌아온 뒤 보호소로 보내주세요.");
+        if (animal.getWalkEndsAt()!=null) care.list(member);
         animal.shelter();
         mapper.insertIntake(UUID.randomUUID(), id, value);
     }

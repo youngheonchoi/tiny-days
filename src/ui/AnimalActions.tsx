@@ -15,6 +15,7 @@ export default function AnimalActions({animal, items, busy, act, hospital = fals
     pendingToy?: string | null; onEquipToy?: () => void;
     act: (id: string, action: CareAction, itemId?: string) => Promise<boolean>;
 }) {
+    if (animal.walkEndsAt) return <p className="animal-walk-status">산책 중이에요. 돌아온 뒤 돌볼 수 있어요.</p>;
     if (hospital) return <button className="primary hospital-action" disabled={busy || animal.health === 100}
                                  onClick={() => void act(animal.ownedAnimalId, 'heal')}>{animal.health === 100 ? '건강해요' : <>치료하기<br/><small>100포인트</small></>}</button>;
     return <div className="animal-actions">

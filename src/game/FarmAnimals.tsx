@@ -1,3 +1,4 @@
+import Toast from '../ui/Toast';
 import {useEffect, useRef, useState} from 'react';
 import {auth} from '../api/auth';
 import {useAnimalCare} from '../api/care';
@@ -18,7 +19,7 @@ export default function FarmAnimals({floorHeight, controlHost}: {
     const previousFullness = useRef(new Map<string, number>());
     const positions = useRef(new Map<string, number>());
     const feeding = useFarmFeeding({
-        animals: care.animals, width: size.width, positions,
+        animals: care.animals.filter(a => !a.walkEndsAt), width: size.width, positions,
         onEaten: (id, result) => {
             previousFullness.current.set(id, 100);
             care.receive(result);
@@ -80,7 +81,7 @@ export default function FarmAnimals({floorHeight, controlHost}: {
             document.removeEventListener('visibilitychange', onVisible);
         };
     }, [signature]);
-    const visible = care.animals.filter(a => sprites[a.ownedAnimalId + ':' + a.id]);
+    const visible = care.animals.filter(a => !a.walkEndsAt && sprites[a.ownedAnimalId + ':' + a.id]);
     return <>
         <div ref={host} className="farm-animals" style={{bottom: floorHeight}} aria-label="농장의 보유 동물">
             {visible.map((a, index) => {
@@ -100,7 +101,6 @@ export default function FarmAnimals({floorHeight, controlHost}: {
         </div>
         <FarmDroppedFood drops={feeding.drops} floorHeight={floorHeight}/>
         <FarmFeedControls controlHost={controlHost} feeding={feeding} floorHeight={floorHeight}/>
-        {(care.error || imageError) &&
-                <div className="farm-animal-error" role="status">{care.error || imageError}</div>}
+        <Toast message={care.error || imageError}/>
     </>;
 }

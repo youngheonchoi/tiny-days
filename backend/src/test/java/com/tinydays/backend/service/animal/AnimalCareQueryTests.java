@@ -31,7 +31,7 @@ class AnimalCareQueryTests {
             mock(AnimalAssetStorage.class), farms, members, owned, collection,
             mock(AnimalShelterMapper.class), mock(DailyShelterVisitorService.class));
     private final AnimalCareService service = new AnimalCareService(members, farms, owned, animals, assets,
-            mock(FarmInventoryRepository.class), mock(WorldAssetRepository.class), shelter, mapper, collection);
+            mock(FarmInventoryRepository.class), mock(WorldAssetRepository.class), shelter, mapper, collection, mock(AnimalWalkMapper.class));
     private final Member member = new Member("query@example.com", "테스트");
     private final Farm farm = new Farm(member.getId(), "테스트농장");
     private final Animal animal = new Animal("rabbit", "토끼", "설명", true);

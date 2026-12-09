@@ -10,6 +10,26 @@ const token = 'a'.repeat(43);
 const attemptId = '11111111-1111-4111-8111-111111111111';
 const result = (value,status=200)=>new Response(status===204?null:JSON.stringify(value),{status});
 
+test('walk bridge validates animal place and idempotency IDs and keeps reward selection on the server', async () => {
+ const directory=fs.mkdtempSync(path.join(os.tmpdir(),'tiny-days-walk-auth-'));
+ const calls=[];
+ try {
+  const auth=await createClientAuth({directory,safeStorage,openExternal:async()=>{},request:async(url,options)=>{
+   calls.push({route:new URL(url).pathname,method:options.method,body:options.body?JSON.parse(options.body):undefined});return result({});
+  }});
+  await auth.handle('walk-state');
+  await auth.handle('care-equipment');
+  const payload={id:attemptId,placeId:attemptId,requestId:attemptId};
+  await auth.handle('walk-start',{...payload,rewardItemId:attemptId});
+  assert.equal(calls[0].route,'/api/client/farm/walks');
+  assert.equal(calls[0].method,'GET');
+  assert.equal(calls[1].route,'/api/client/farm/animals/equipment');
+  assert.deepEqual(calls[2],{route:'/api/client/farm/walks',method:'POST',body:payload});
+  for (const key of ['id','placeId','requestId']) await assert.rejects(auth.handle('walk-start',{...payload,[key]:'../other'}));
+  assert.equal(calls.length,3);
+ } finally {fs.rmSync(directory,{recursive:true,force:true});}
+});
+
 test('signup holds native proof privately, submits explicit declarations and saves only a successful session', async () => {
  const directory=fs.mkdtempSync(path.join(os.tmpdir(),'tiny-days-signup-'));
  const policies={termsVersion:'v1',privacyVersion:'v1',registrationEnabled:true};

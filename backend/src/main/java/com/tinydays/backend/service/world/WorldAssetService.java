@@ -97,6 +97,7 @@ public class WorldAssetService {
     }
 
     private void configurePrice(WorldAsset asset, Map<String, String> form) {
+        if (asset.getType().equals("TOY")) { asset.setPrice(0); return; }
         var copy = new HashMap<>(form);
         copy.putIfAbsent("price", Long.toString(asset.getPrice()));
         asset.setPrice(FormValues.number(copy, "price", "가격", 0, 1000000));

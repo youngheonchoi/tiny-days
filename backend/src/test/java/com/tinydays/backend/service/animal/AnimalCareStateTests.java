@@ -63,6 +63,30 @@ class AnimalCareStateTests {
         assertThat(a.petReady(now.plusSeconds(7200))).isTrue(); assertThat(a.pet(now.plusSeconds(7200),5)).isZero();
         assertThat(a.petReady(now.plusSeconds(7201))).isFalse();
     }
+
+    @Test void walkingPausesHourlyHungerAndReturnsExactlyOnceWithThirtyFullnessAndFiveIntimacy() {
+        var start=java.time.Instant.parse("2026-12-01T23:30:00Z"); var a=at(start);
+        a.pet(start,99); a.startWalk(start);
+        a.advance(start.plusSeconds(3599));
+        assertThat(a.getFullness()).isEqualTo(100); assertThat(a.getIntimacy()).isEqualTo(99);
+        assertThat(a.getHealth()).isEqualTo(100); assertThat(a.isWalking(start.plusSeconds(3599))).isTrue();
+        a.advance(start.plusSeconds(3600));
+        assertThat(a.getWalkEndsAt()).isNull(); assertThat(a.getFullness()).isEqualTo(70); assertThat(a.getIntimacy()).isEqualTo(100);
+        a.advance(start.plusSeconds(3600)); assertThat(a.getFullness()).isEqualTo(70);
+        a.advance(start.plusSeconds(7199)); assertThat(a.getFullness()).isEqualTo(70);
+        a.advance(start.plusSeconds(7200)); assertThat(a.getFullness()).isEqualTo(65);
+    }
+
+    @Test void longOfflineWalkCompletionMatchesChronologicalDailyAdvancement() {
+        var start=java.time.Instant.parse("2026-12-01T23:00:00Z"); var bulk=at(start); var daily=at(start);
+        bulk.startWalk(start); daily.startWalk(start);
+        bulk.advance(start.plusSeconds(10*86400));
+        for(int hour=1;hour<=240;hour++) daily.advance(start.plusSeconds(hour*3600L));
+        assertThat(bulk.getFullness()).isEqualTo(daily.getFullness());
+        assertThat(bulk.getHealth()).isEqualTo(daily.getHealth());
+        assertThat(bulk.getIntimacy()).isEqualTo(daily.getIntimacy());
+        assertThat(bulk.getWalkEndsAt()).isNull();
+    }
     @Test void evolutionWeightsCoverEveryRollWithExactPercentages() {
         var parent=UUID.randomUUID();
         var pink=new Animal("pink","분홍","",true); pink.configureEvolution(parent,3333);

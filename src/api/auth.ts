@@ -9,6 +9,7 @@ export type Profile = {
     totalEarnedPoints?: string | null
 };
 export type AuthOperation =
+        'walk-state' | 'walk-start' | 'care-equipment' |
         'signup' | 'policies' | 'open-policy' |
         'basket-visit' | 'basket-collect' | 'basket-open' | 'gift-visit'
         | 'gift-collect'
@@ -98,6 +99,9 @@ async function webAuth(operation: AuthOperation, payload: Record<string, string>
     if (operation === 'board-posts') return request('/posts?page=' + encodeURIComponent(payload.page || '0') + (payload.category ? '&category=' + encodeURIComponent(payload.category) : ''));
     if (operation === 'board-post') return request('/posts/' + encodeURIComponent(payload.id));
     if (operation === 'basket-visit') return request('/farm/baskets/visit', {}, true);
+    if (operation === 'walk-state') return request('/farm/walks', undefined, true);
+    if (operation === 'walk-start') return request('/farm/walks', {id: payload.id, placeId: payload.placeId, requestId: payload.requestId}, true);
+    if (operation === 'care-equipment') return request('/farm/animals/equipment', undefined, true);
     if (operation === 'basket-collect' || operation === 'basket-open') return request('/farm/baskets/' + encodeURIComponent(payload.id) + (operation === 'basket-open' ? '/open' : '/collect'), {}, true);
     if (operation === 'gift-visit') return request('/farm/gifts/visit', {}, true);
     if (operation === 'gift-collect') return request('/farm/gifts/' + encodeURIComponent(payload.id) + '/collect', {}, true);

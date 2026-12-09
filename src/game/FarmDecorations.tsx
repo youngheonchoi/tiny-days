@@ -1,3 +1,4 @@
+import Toast from '../ui/Toast';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 import type {PointerEvent} from 'react';
@@ -307,15 +308,10 @@ export default function FarmDecorations({floorHeight, controlHost, disabled}: {
             })}>회수</button>}
             {pending && !busy && <button onClick={cancelPending}>취소</button>}
         </div>}
-        {error && <div className="decoration-error" role="alert" data-farm-control
-                       onPointerEnter={() => window.desktop?.setClickThrough(false)} onPointerLeave={() => {
-            if (!editing) window.desktop?.setClickThrough(true);
-        }}>{error} <button disabled={busy} onClick={() => {
-                setError('');
-                setRetry(n => n + 1);
-                void refresh();
-            }}>다시 불러오기
-            </button>
-        </div>}
+        <Toast message={error} action={{label: '다시 불러오기', disabled: busy, onClick: () => {
+            setError('');
+            setRetry(n => n + 1);
+            void refresh();
+        }}}/>
     </div>;
 }

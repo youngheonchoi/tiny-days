@@ -1,3 +1,4 @@
+import Toast from './Toast';
 import {useEffect, useRef, useState} from 'react';
 import type {FormEvent} from 'react';
 import Dashboard from './Dashboard';
@@ -233,8 +234,8 @@ export default function App() {
         }} loginDisabled={busy} onLogout={() => {
             void logout().catch(() => {
             });
-        }} loginFeedback={!loginOpen && <>
-            {error && <p className="auth-error" role="alert">{error}</p>}
+        }} loginFeedback={!loginOpen && !needsFarmName && !farmIntroOpen && <>
+            <Toast message={error}/>
         </>}/>
         <dialog ref={dialogRef} className="auth-dialog" aria-label={farmIntroOpen ? '첫 바구니 안내' : needsFarmName ? '농장 이름 설정' : signup ? '가입 안내' : '로그인 안내'}
                 onCancel={event => {
@@ -279,7 +280,7 @@ export default function App() {
                             <button className="google-login" onClick={login} disabled={busy}>
                                 <GoogleIcon/><span>{busy ? '로그인 준비 중…' : 'Google 로그인'}</span></button>
                         </>}
-                {error && <p className="auth-error" role="alert">{error}</p>}
+                <Toast message={loginOpen || needsFarmName || farmIntroOpen ? error : ''}/>
             </section>
         </dialog>
     </>;

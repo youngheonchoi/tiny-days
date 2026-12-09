@@ -156,7 +156,7 @@ function WithdrawDialog({onClose, onWithdrawn}: { onClose: () => void; onWithdra
                 <input id="withdraw-confirmation" value={confirmation}
                        onChange={event => setConfirmation(event.target.value)} autoComplete="off" maxLength={4}
                        disabled={busy} autoFocus/>
-                {error && <p className="auth-error" role="alert">{error}</p>}
+                <Toast message={error}/>
                 <div className="withdraw-actions">
                     <button className="secondary" type="button" disabled={busy} onClick={onClose}>취소</button>
                     <button type="submit" className="account-withdraw-button"

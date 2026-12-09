@@ -72,13 +72,11 @@ function OwnedAnimalsList({hospital = false, pendingToy, onFinishEquip, onBasket
             </small>
         </div>}
         <section className={`owned-animals${hospital ? ' hospital-animals' : ''}`}>
-            {!hospital && baskets.error && <p role="alert">{baskets.error} <button className="text-button" onClick={() => void baskets.refresh()}>다시 확인</button></p>}
             {care.loading && <p role="status">동물을 불러오는 중…</p>}
-            {!hospital && care.error && !namingAnimal && !releaseId && <div role="alert"><p>{care.error}</p>
-                <button className="secondary" onClick={() => void care.refresh()}>다시 불러오기</button>
-            </div>}
+
             <Toast key={equipNotice.version}
-                   message={hospital ? care.error || care.message : equipNotice.text || care.message}/>
+                   message={hospital ? care.error || care.message : baskets.error || (!namingAnimal && !releaseId ? care.error : '') || equipNotice.text || care.message}
+                   action={!hospital && care.error && !namingAnimal && !releaseId && !baskets.error ? {label: '다시 불러오기', onClick: () => void care.refresh()} : undefined}/>
             {!hospital && pendingToy &&
                     <p className="toy-equip-notice" role="status">장착할 동물의 장난감 칸을 눌러주세요. Esc / 우클릭으로 취소 <button
                             type="button" onClick={onFinishEquip}>취소</button></p>}
@@ -102,7 +100,7 @@ function OwnedAnimalsList({hospital = false, pendingToy, onFinishEquip, onBasket
                         </button>
                     </>}
                     cornerAction={!hospital && <button className="animal-release" type="button" title="보호소로 보내기"
-                                                       aria-label={`${animal.name} 보호소로 보내기`} disabled={care.busy}
+                                                       aria-label={`${animal.name} 보호소로 보내기`} disabled={care.busy || !!animal.walkEndsAt}
                                                        onClick={() => setReleaseId(animal.ownedAnimalId)}>
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                              strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -111,7 +109,7 @@ function OwnedAnimalsList({hospital = false, pendingToy, onFinishEquip, onBasket
                     </button>}
                     nameAction={!hospital && animal.canName &&
                             <button className="animal-name-edit" type="button" aria-label={`${animal.name} 이름 짓기`}
-                                    title="이름 짓기" disabled={care.busy || care.loading}
+                                    title="이름 짓기" disabled={care.busy || care.loading || !!animal.walkEndsAt}
                                     onClick={() => setNamingId(animal.ownedAnimalId)}>
                                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                                      strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -168,7 +166,7 @@ function ReleaseDialog({busy, error, onClose, onSave}: {
                           onChange={event => setReason(event.target.value)} maxLength={50} required autoFocus
                           disabled={busy}/>
                 <small>동물은 내 동물과 농장에서 제외돼요. 관리자 확인 후 공개되면 사유와 함께 보호소에 표시돼요.</small>
-                {submitted && error && <p className="auth-error" role="alert">{error}</p>}
+                <Toast message={submitted ? error : ''}/>
                 <button className="primary" disabled={busy || !reason.trim()}>{busy ? '보내는 중…' : '보호소로 보내기'}</button>
             </form>
         </section>
@@ -207,7 +205,7 @@ function AnimalNameDialog({currentName, busy, error, onClose, onSave}: {
                 <input id="animal-name" value={name} onChange={event => setName(event.target.value)} maxLength={10}
                        placeholder={currentName} autoComplete="off" required autoFocus disabled={busy}/>
                 <small>1~10자까지 입력할 수 있어요. 이름은 한 번만 정할 수 있어요.</small>
-                {submitted && error && <p className="auth-error" role="alert">{error}</p>}
+                <Toast message={submitted ? error : ''}/>
                 <button className="primary" type="submit"
                         disabled={busy || !name.trim()}>{busy ? '저장 중…' : '이름 저장'}</button>
             </form>

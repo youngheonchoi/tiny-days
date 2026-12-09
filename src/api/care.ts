@@ -12,7 +12,7 @@ import growBubble from '../assets/bubbles/grow.png';
 export type CareAnimal = Animal & {
     ownedAnimalId: string; fullness: number; health: number; intimacy: number;
     bubble: 'HEALTH' | 'HUNGER' | 'PET' | 'GROW' | null; nextPetAt: string | null; nextCheckAt: string;
-    toyItemId: string | null; canGrow: boolean; evolved: boolean; carePoints: number; petGain: number; canName: boolean; serverTime?: string;
+    toyItemId: string | null; canGrow: boolean; evolved: boolean; carePoints: number; petGain: number; canName: boolean; serverTime?: string; walkEndsAt: string | null;
 };
 export type CareItem = {
     id: string; name: string; description: string; type: 'TOY' | 'STRUCTURE' | 'MAP_TILE'; price: string;
@@ -52,7 +52,7 @@ export function useAnimalCare(loadItems = true, {loadAnimals = true}: {loadAnima
         try {
             const list = loadAnimals ? await auth<CareAnimal[]>('owned-animals') : null;
             const details = loadItems;
-            const shop = details ? await auth<CareItem[]>('care-shop') : null;
+            const shop = details ? await auth<CareItem[]>(loadAnimals ? 'care-equipment' : 'care-shop') : null;
             const profile = details && loadAnimals ? await auth<Profile>('state') : null;
             if (details && alive.current && current === generation.current) setCapacity(profile?.animalCapacity ?? null);
             if (alive.current && current === generation.current) {
@@ -93,6 +93,14 @@ export function useAnimalCare(loadItems = true, {loadAnimals = true}: {loadAnima
             unsubscribeInventory?.();
         };
     }, [refresh]);
+
+    useEffect(() => {
+        const ends = snapshot.animals.filter(a => a.walkEndsAt).map(a =>
+            Date.parse(a.walkEndsAt!) - Date.parse(a.serverTime ?? '') - (performance.now() - snapshot.receivedAt));
+        if (!ends.length) return;
+        const timer = window.setTimeout(() => { if (!document.hidden) void refresh(); }, Math.max(50, Math.min(...ends) + 50));
+        return () => window.clearTimeout(timer);
+    }, [snapshot, refresh]);
 
     useEffect(() => {
         if (!loadAnimals) return;

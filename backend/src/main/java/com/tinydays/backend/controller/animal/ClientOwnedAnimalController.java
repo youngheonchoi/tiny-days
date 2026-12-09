@@ -50,6 +50,11 @@ public class ClientOwnedAnimalController {
         return care.shop((UUID) authentication.getPrincipal());
     }
 
+    @GetMapping("/equipment")
+    public List<AnimalCareService.ShopItem> equipment(Authentication authentication) {
+        return care.equipment((UUID) authentication.getPrincipal());
+    }
+
     @GetMapping("/shop/{id}/image")
     public com.tinydays.backend.controller.world.ClientWorldController.FloorTile shopImage(@PathVariable UUID id) {
         var item = care.shopImage(id);

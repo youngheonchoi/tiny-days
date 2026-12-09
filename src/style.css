@@ -95,7 +95,7 @@ nav {
     text-align: left;
     background: none;
     color: #765334;
-    padding: 10px 12px;
+    padding: 7px 12px;
     border-radius: 8px;
     font-size: 13px
 }
@@ -336,6 +336,10 @@ header {
     border: 1px solid #ecd4a6;
     background: #fffdf5;
     border-radius: 15px
+}
+
+.empty-panel, .shop-empty, .owned-animals-empty {
+    text-align: center
 }
 
 .empty-panel h2 {
@@ -876,6 +880,10 @@ html[data-view=farm], html[data-view=farm] body, html[data-view=farm] #root {
     border-top: 1px solid #e9c989
 }
 
+.sidebar > nav {
+    gap: 3px
+}
+
 .auth-close:hover:not(:disabled) {
     text-decoration: none
 }
@@ -904,8 +912,8 @@ html[data-view=farm], html[data-view=farm] body, html[data-view=farm] #root {
 .sidebar-profile {
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    margin-bottom: 22px
+    gap: 12px;
+    margin-bottom: 12px
 }
 
 .account-actions {
@@ -990,7 +998,7 @@ html[data-view=farm], html[data-view=farm] body, html[data-view=farm] #root {
     background: #fff
 }
 
-.toast {
+.toast-stack {
     position: fixed;
     left: 50%;
     bottom: 48px;
@@ -998,7 +1006,31 @@ html[data-view=farm], html[data-view=farm] body, html[data-view=farm] #root {
     z-index: 1100;
     width: max-content;
     max-width: calc(100vw - 32px);
-    pointer-events: none
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px
+}
+
+.toast {
+    max-width: 100%
+}
+
+.toast:empty {
+    display: none
+}
+
+.toast-action {
+    pointer-events: auto;
+    margin-left: 12px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer
 }
 
 .toast-message {
@@ -1916,6 +1948,7 @@ html[data-view=farm], html[data-view=farm] body, html[data-view=farm] #root {
 
 .shelter-panel .shelter-placeholder {
     margin-top: 24px;
+    text-align: center;
     color: #a08b6e;
     font-size: 11px
 }
@@ -3305,6 +3338,17 @@ html[data-view=farm], html[data-view=farm] body, html[data-view=farm] #root {
 .basket-card .shelter-animal-description { font-size: 11px; line-height: 1.5; color: #8b7252; }
 
 .sidebar-legal { margin-top: auto; padding-top: 24px; }
-.sidebar-legal .legal-links { margin-top: 0; font-size: 11px; color: #826242; }
+.sidebar-legal .legal-links { margin-top: 0; padding-top: 12px; border-top: 1px solid #e9c989; font-size: 11px; color: #826242; }
 .sidebar-legal .legal-links nav { display: grid; grid-template-columns: max-content max-content; justify-content: start; gap: 0 16px; padding-top: 0; border-top: 0; }
 .sidebar-legal .legal-links button { padding: 4px 0; min-height: 28px; text-align: left; justify-self: start; }
+
+.walk-guide { color: #826242; font-size: 12px; line-height: 1.8; margin: 0 0 8px; }
+.walk-place-picker { margin: 20px 0; padding: 18px; border: 1px solid #e5c994; border-radius: 12px; background: #fffdf5; color: #775c3c; font-size: 12px; }
+.walk-place-picker label { margin-right: 12px; font-weight: 600; }
+.walk-place-picker select { max-width: 100%; padding: 8px 12px; border: 1px solid #d7bd91; border-radius: 6px; background: #fffaf0; color: inherit; font: inherit; }
+.walk-results { margin-top: 28px; color: #775c3c; font-size: 12px; }
+.walk-results h2 { font-size: 15px; }
+.walk-results ul { list-style: none; padding: 0; }
+.walk-results li { padding: 14px 0; border-bottom: 1px solid #ecd8b2; }
+.walk-results p { margin: 0 0 6px; }
+.walk-results time, .animal-walk-status { color: #91724f; font-size: 11px; line-height: 1.7; }

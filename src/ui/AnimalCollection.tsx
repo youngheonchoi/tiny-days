@@ -1,3 +1,4 @@
+import Toast from './Toast';
 import {useEffect, useState} from 'react';
 import {auth} from '../api/auth';
 import AnimalCard from './AnimalCard';
@@ -39,9 +40,7 @@ export default function AnimalCollection() {
 
     return <section className="animal-collection">
         {loading && <p role="status">도감을 불러오는 중…</p>}
-        {error && <div role="alert"><p>{error}</p>
-            <button className="secondary" onClick={() => setRetry(value => value + 1)}>다시 불러오기</button>
-        </div>}
+        <Toast message={error} action={{label: '다시 불러오기', onClick: () => { setError(''); setRetry(value => value + 1); }}}/>
         {groups.map(group => <section className="collection-group" key={group.id} aria-label={group.name}>
             <h2>{group.name}</h2>
             <ul className="shelter-animal-list">{group.animals.map(animal =>

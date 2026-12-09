@@ -1,3 +1,4 @@
+import Toast from './Toast';
 import {useEffect, useMemo, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 import {auth} from '../api/auth';
@@ -261,7 +262,7 @@ export default function FarmTileInventory({onEquipToy}: { onEquipToy: (id: strin
                     setHover(null);
                 }}>{item.name}</button>
         )}</div>
-        {error && <p className="inventory-error" role="alert">{error}</p>}
+        <Toast message={error}/>
         {loading ? <p className="inventory-loading" role="status">불러오는 중…</p> : <>
             <ul className="inventory-slots" aria-label={`${categories.find(item => item.code === category)?.name} 아이템`}>
                 {visibleItems.map(item => <li key={item.id}>

@@ -21,7 +21,7 @@ public class AccountWithdrawalController {
 
     @PostMapping("/api/client/me/withdraw")
     public ResponseEntity<Void> withdraw(Authentication authentication, @RequestBody Request request) {
-        // The service also deletes signup agreements under the authenticated member lock.
+        // The service deletes agreements and walk receipts under the authenticated member lock.
         service.withdraw((UUID) authentication.getPrincipal(), request.confirmation());
         return ResponseEntity.noContent().build();
     }

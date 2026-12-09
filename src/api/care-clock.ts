@@ -4,10 +4,12 @@ export type TimedAnimal = {
     bubble: 'HEALTH' | 'HUNGER' | 'PET' | 'GROW' | null;
     nextPetAt: string | null; nextCheckAt: string; canGrow: boolean;
     serverTime?: string;
+    walkEndsAt?: string | null;
 };
 const HOUR = 3600000, DAY = 24 * HOUR;
 
 export function animalAt<T extends TimedAnimal>(animal: T, now: number): T {
+    if (animal.walkEndsAt) return {...animal, bubble: null, canGrow: false};
     const measured = Date.parse(animal.serverTime ?? '');
     let nextHour = Date.parse(animal.nextCheckAt);
     if (!Number.isFinite(measured) || !Number.isFinite(nextHour) || now < measured) return animal;

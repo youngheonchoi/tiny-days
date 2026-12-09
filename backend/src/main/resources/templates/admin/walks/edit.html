@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/fragments/layout :: head('산책 장소 설정')}"></head>
+<body class="app"><aside th:replace="~{admin/fragments/layout :: sidebar('walks')}"></aside><main>
+<div class="toolbar"><h1>산책 장소 설정</h1><a th:href="@{/admin/walks}">목록</a></div>
+<p class="notice" role="status" th:if="${message}" th:text="${message}"></p>
+<p class="error" role="alert" th:if="${error}" th:text="${error}"></p>
+<form class="edit-form" method="post" th:action="@{${id == null ? '/admin/walks' : '/admin/walks/' + id}}">
+<input th:if="${id != null}" type="hidden" name="version" th:value="${form['version']}">
+<label for="name">장소 이름</label><input id="name" name="name" maxlength="80" required th:value="${form['name']}">
+<label for="description">설명</label><textarea id="description" name="description" maxlength="1000" rows="3" th:text="${form['description']}"></textarea>
+<label for="dropChance">장난감 발견 확률 (%)</label><input id="dropChance" name="dropChance" type="number" min="0" max="100" required th:value="${form['dropChance']}">
+<small>0이면 장난감 없이 돌아오고, 100이면 활성 보상 장난감 중 1개를 반드시 발견합니다.</small>
+<label class="check"><input type="checkbox" name="active" value="true" th:checked="${form['active'] == 'true'}"> 사용</label>
+<h2>발견할 장난감</h2><p class="muted">0은 제외입니다. 발견에 성공하면 활성 장난감 중 가중치 비율로 1개를 선택합니다. 예: 3과 1은 각각 75%, 25%입니다. 이미 출발한 산책의 보상에는 변경 사항을 적용하지 않습니다.</p>
+<div class="table-wrap"><table><thead><tr><th>장난감</th><th>상태</th><th>가중치</th></tr></thead><tbody>
+<tr th:each="toy : ${toys}"><td><label th:for="${'weight_' + toy.id}" th:text="${toy.name}"></label></td><td th:text="${toy.active ? '사용' : '미사용 (발견 제외)'}"></td><td><input type="number" min="0" max="10000" required th:id="${'weight_' + toy.id}" th:name="${'weight_' + toy.id}" th:value="${form['weight_' + toy.id] ?: '0'}"></td></tr>
+<tr th:if="${toys.empty}"><td colspan="3" class="empty">장난감 관리에서 장난감을 먼저 등록해주세요.</td></tr>
+</tbody></table></div><button type="submit">저장</button>
+</form></main></body></html>

@@ -36,6 +36,19 @@ public class FarmAnimal {
     private Instant pettedAt;
     @Column(name = "toy_item_id")
     private UUID toyItemId;
+    @Column(name = "walk_end_dtm")
+    private Instant walkEndsAt;
+
+    public Instant getWalkEndsAt() { return walkEndsAt; }
+
+    public boolean isWalking(Instant now) { return walkEndsAt != null && now.isBefore(walkEndsAt); }
+
+    public void startWalk(Instant now) {
+        if (isWalking(now) || sheltered || health != 100 || fullness < 30)
+            throw new IllegalStateException("산책 출발 조건을 확인해주세요.");
+        checkedAt = now;
+        walkEndsAt = now.plusSeconds(3600);
+    }
 
     protected FarmAnimal() {
     }
@@ -128,6 +141,13 @@ public class FarmAnimal {
     }
 
     private void advanceFullness(Instant now) {
+        if (walkEndsAt != null) {
+            if (now.isBefore(walkEndsAt)) return;
+            fullness = Math.max(0, fullness - 30);
+            intimacy = Math.min(100, intimacy + 5);
+            checkedAt = walkEndsAt;
+            walkEndsAt = null;
+        }
         long hours = java.time.Duration.between(checkedAt, now).toHours();
         if (hours <= 0) return;
         fullness = (int) Math.max(0, fullness - Math.min(hours, 20) * 5);

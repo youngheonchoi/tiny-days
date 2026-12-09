@@ -2,6 +2,7 @@ import {useEffect, useRef, useState} from 'react';
 import type {ReactNode} from 'react';
 import {auth} from '../api/auth';
 import DecorationSprite from '../game/DecorationSprite';
+import Toast from './Toast';
 import type {FloorTile} from '../game/FarmFloor';
 
 export type Animal = {
@@ -85,7 +86,7 @@ export default function AnimalCard({
                                 <ellipse cx="21" cy="7" rx="3" ry="4"/>
                                 <ellipse cx="27" cy="13" rx="3" ry="4"/>
                             </svg>
-                            <span>{error ? '이미지를 불러오지 못했어요.' : animal.hasImage ? '불러오는 중…' : '이미지 준비 중'}</span></div>}
+                            <span>{error ? '이미지 준비 중' : animal.hasImage ? '불러오는 중…' : '이미지 준비 중'}</span></div>}
             </div>
             {cornerAction}
             {previewAction}
@@ -96,7 +97,8 @@ export default function AnimalCard({
         </div>}
         {showDetails && showDescription && animal.description &&
                 <p className="shelter-animal-description" title={animal.description}>{animal.description}</p>}
-        {error && <button className="text-button" onClick={() => setRetry(value => value + 1)}>이미지 다시 불러오기</button>}
+        <Toast message={error ? `${animal.name} 이미지를 불러오지 못했어요.` : ''}
+               action={{label: '다시 불러오기', onClick: () => { setError(false); setRetry(value => value + 1); }}}/>
         {children}
     </li>;
 }

@@ -1,3 +1,4 @@
+import Toast from './Toast';
 import {bubbles, useAnimalCare} from '../api/care';
 import type {CareAnimal} from '../api/care';
 
@@ -7,7 +8,7 @@ export default function AnimalStatusSummary({hasFarm}: { hasFarm: boolean }) {
 
 function LiveSummary() {
     const care = useAnimalCare(false);
-    return <Summary animals={care.animals} loading={care.loading} error={care.error}/>;
+    return <Summary animals={care.animals.filter(a => !a.walkEndsAt)} loading={care.loading} error={care.error}/>;
 }
 
 function Summary({animals, loading = false, error = ''}: { animals: CareAnimal[]; loading?: boolean; error?: string }) {
@@ -28,6 +29,6 @@ function Summary({animals, loading = false, error = ''}: { animals: CareAnimal[]
             </dt>
             <dd>{loading ? '…' : error ? '—' : stat.count}</dd>
         </div>)}</dl>
-        {error && <small role="status">동물 상태를 불러오지 못했어요.</small>}
+        <Toast message={error ? '동물 상태를 불러오지 못했어요.' : ''}/>
     </section>;
 }
