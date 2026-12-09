@@ -3,6 +3,7 @@ package com.tinydays.backend.controller.auth;
 import com.tinydays.backend.config.ClientSecurityConfig;
 import com.tinydays.backend.service.auth.ClientAccountService;
 import com.tinydays.backend.service.auth.DesktopLoginService;
+import com.tinydays.backend.service.auth.LoginAttemptRateLimiter;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.security.core.Authentication;
 import org.springframework.beans.factory.annotation.Value;
@@ -18,17 +19,21 @@ public class ClientAuthController {
     private final DesktopLoginService login;
     private final ClientAccountService accounts;
     private final boolean enabled;
+    private final LoginAttemptRateLimiter rateLimiter;
 
     public ClientAuthController(DesktopLoginService login, ClientAccountService accounts, @Value("${app.google.client-secret:}") String secret,
-                                com.tinydays.backend.service.auth.LegalPolicyService legalPolicies) {
+                                com.tinydays.backend.service.auth.LegalPolicyService legalPolicies, LoginAttemptRateLimiter rateLimiter) {
         this.login = login;
         this.accounts = accounts;
         this.legalPolicies = legalPolicies;
+        this.rateLimiter = rateLimiter;
         enabled = !secret.isBlank();
     }
 
     @PostMapping("/api/client/login-attempts")
-    Map<String, Object> start(@RequestBody Map<String, String> form) {
+    Map<String, Object> start(@RequestBody Map<String, String> form, HttpServletRequest request) {
+        // Use the container's address; never trust forwarding headers directly here.
+        rateLimiter.check(request.getRemoteAddr());
         if (!enabled) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Google 로그인 설정을 확인해주세요.");
         return Map.of("attemptId", login.create(form.get("challenge")).toString());
     }

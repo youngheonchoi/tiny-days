@@ -36,7 +36,7 @@ class SignupIntegrationTests {
     static final String VERSION = LegalPolicyService.VERSION;
 
     @BeforeEach void publishedPolicies() {
-        var published = new LegalPolicyService(true, Map.of("privacy", "확정 방침", "terms", "확정 약관"));
+        var published = new LegalPolicyService(Map.of("privacy", "확정 방침", "terms", "확정 약관"));
         doReturn(published.metadata()).when(policies).metadata();
         doAnswer(call -> { published.validate(call.getArgument(0), call.getArgument(1), call.getArgument(2), call.getArgument(3)); return null; })
                 .when(policies).validate(any(), any(), anyBoolean(), anyBoolean());
@@ -52,6 +52,41 @@ class SignupIntegrationTests {
     }
     UUID member(OidcUser user) { return accounts.existingGoogleMember(accounts.verifiedIdentity(user)); }
     int agreements(UUID member) { return jdbc.queryForObject("select count(*) from mb_member_agreement where member_id=?", Integer.class, member); }
+
+    @Test void loginStartIsLimitedWithoutBlockingPollingOrTrustingSpoofedHeaders() throws Exception {
+        String address = "192.0.2.60";
+        for (int i = 0; i < 10; i++) {
+            mvc.perform(post("/api/client/login-attempts")
+                    .with(request -> { request.setRemoteAddr(address); return request; })
+                    .contentType("application/json").content("{\"challenge\":\"" + ClientAccountService.hash(PROOF) + "\"}"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.attemptId").exists());
+        }
+        mvc.perform(post("/api/client/login-attempts")
+                .with(request -> { request.setRemoteAddr(address); return request; })
+                .header("X-Forwarded-For", "192.0.2.99").header("X-Real-IP", "192.0.2.98")
+                .contentType("application/json").content("{\"challenge\":\"" + ClientAccountService.hash(PROOF) + "\"}"))
+                .andExpect(status().isTooManyRequests()).andExpect(header().exists("Retry-After"))
+                .andExpect(jsonPath("$.message").value("로그인 요청이 많아요. 잠시 후 다시 시도해주세요."));
+        mvc.perform(post("/api/client/login-attempts")
+                .with(request -> { request.setRemoteAddr("192.0.2.61"); return request; })
+                .contentType("application/json").content("{\"challenge\":\"" + ClientAccountService.hash(PROOF) + "\"}"))
+                .andExpect(status().isOk());
+        UUID pending = login.create(ClientAccountService.hash(PROOF));
+        for (int i = 0; i < 12; i++) {
+            mvc.perform(post("/api/client/login-attempts/" + pending + "/exchange")
+                    .with(request -> { request.setRemoteAddr(address); return request; })
+                    .contentType("application/json").content("{\"verifier\":\"" + PROOF + "\"}"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.pending").value(true));
+        }
+        mvc.perform(post("/api/client/login-attempts/" + pending + "/cancel")
+                .with(request -> { request.setRemoteAddr(address); return request; })
+                .contentType("application/json").content("{\"verifier\":\"" + PROOF + "\"}"))
+                .andExpect(status().isNoContent());
+        mvc.perform(get("/api/client/policies").with(request -> { request.setRemoteAddr(address); return request; }))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/client/me").with(request -> { request.setRemoteAddr(address); return request; }))
+                .andExpect(status().isUnauthorized());
+    }
 
     @Test void oauthDoesNotCreateAccountUntilValidatedAcceptanceAndProof() throws Exception {
         var user = user(UUID.randomUUID().toString()); UUID id = attempt(user);

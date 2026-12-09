@@ -264,7 +264,9 @@ class AdminIntegrationTests {
                 .andExpect(content().string(containsString("공개 준비 중인 초안")))
                 .andExpect(content().string(containsString("okerryplatform@gmail.com")));
         }
-        mvc.perform(get("/api/client/policies")).andExpect(status().isOk()).andExpect(jsonPath("$.registrationEnabled").value(false));
+        mvc.perform(get("/api/client/policies")).andExpect(status().isOk())
+            .andExpect(jsonPath("$.registrationEnabled").value(true))
+            .andExpect(jsonPath("$.draft").value(true));
         mvc.perform(get("/")).andExpect(status().isOk()).andExpect(view().name("website/index"))
             .andExpect(content().string(containsString("당신의 바탕화면에")))
             .andExpect(content().string(containsString("/website/website.css")))

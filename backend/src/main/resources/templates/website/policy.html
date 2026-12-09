@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="robots" th:if="${!policy.registrationEnabled}" content="noindex">
+    <meta name="robots" th:if="${policy.draft}" content="noindex">
     <title th:text="${title + ' · Tiny Days'}">Tiny Days</title>
     <link rel="stylesheet" th:href="@{/website/website.css}">
 </head>
@@ -9,7 +9,7 @@
 <header th:replace="~{website/fragments :: header}"></header>
 <main class="policy-content">
     <h1 th:text="${title}">정책</h1>
-    <p class="policy-preview" th:if="${!policy.registrationEnabled}">공개 준비 중인 초안입니다. 아직 가입에 적용되지 않으며 내용이 변경될 수 있습니다.</p>
+    <p class="policy-preview" th:if="${policy.draft}">공개 준비 중인 초안입니다. 내용이 변경될 수 있습니다.</p>
     <p th:text="${'문서 버전 ' + policy.termsVersion}"></p>
     <!-- Only bundled, escaped policy fragments; never user-supplied HTML. -->
     <article th:utext="${body}"></article>
