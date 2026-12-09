@@ -20,10 +20,10 @@ public class S3AnimalAssetStorage implements AnimalAssetStorage {
     private S3Client client;
 
     public S3AnimalAssetStorage(@Value("${app.storage.endpoint:}") String endpoint,
-                                @Value("${app.storage.region:ap-southeast-1}") String region,
+                                @Value("${app.storage.region:ap-northeast-2}") String region,
                                 @Value("${app.storage.bucket:}") String bucket,
-                                @Value("${AWS_ACCESS_KEY_ID:}") String accessKey,
-                                @Value("${AWS_SECRET_ACCESS_KEY:}") String secretKey) {
+                                @Value("${SUPABASE_S3_ACCESS_KEY_ID:}") String accessKey,
+                                @Value("${SUPABASE_S3_SECRET_ACCESS_KEY:}") String secretKey) {
         this.endpoint = endpoint;
         this.region = region;
         this.bucket = bucket;

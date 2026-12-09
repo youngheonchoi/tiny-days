@@ -33,14 +33,14 @@ JPA repositories retain their `Repository` names inside `mapper`; this organizat
 ## Start
 
 1. Use JDK 21 for both Project SDK and Gradle JVM. The system terminal may still point to Java 8.
-2. Set `DB_PASSWORD`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` in the IDE run configuration/process environment. Set `AWS_ENDPOINT_URL_S3`, `AWS_REGION`, and `S3_BUCKET` if different from the provided defaults. The `.env.example` file is documentation; Spring does not automatically load `.env`.
+2. Set `DB_PASSWORD`, `SUPABASE_S3_ACCESS_KEY_ID`, `SUPABASE_S3_SECRET_ACCESS_KEY` in the IDE run configuration/process environment. Set `AWS_ENDPOINT_URL_S3`, `AWS_REGION`, and `S3_BUCKET` if different from the provided defaults. The `.env.example` file is documentation; Spring does not automatically load `.env`.
 3. Log in using a registered, active administrator account. Additional administrators can be created under **관리자 관리 → 관리자 등록**. Real accounts use 3–50 lowercase letters, digits, dots, underscores or hyphens; passwords require at least 12 characters and at most 72 UTF-8 bytes. There are no hardcoded/default credentials or public administrator registration. Optional `ADMIN_LOGIN_ID`, `ADMIN_PASSWORD`, `ADMIN_NAME` environment bootstrap is available only for an empty administrator table and never resets existing accounts.
 4. Set `SPRING_PROFILES_ACTIVE=local` (or activate `local` in the IDE). Run `./gradlew bootRun` (Windows: `.\gradlew.bat bootRun`) or run `BackendApplication` from the IDE.
 5. Open http://localhost:8080/admin/login and log in using the administrator credentials above.
 
 Flyway creates all five tables (`ad_admin`, `gm_animal`, `gm_animal_asset`, `gm_world_asset`, `mb_member`) with the single `V1__create_admin_and_animal_assets.sql` migration at startup. V2 was merged into V1 at the owner's request because production migrations have not been run. After V1 was applied, `V2__create_member_login_and_farm.sql` adds `mb_member_social`, `mb_member_session` and `gm_farm` for Google login and first-login farm naming. No database reset or Flyway repair is performed. JPA only validates the schema (`ddl-auto=validate`). Do not change an already-applied migration; add a new versioned SQL migration. Flyway clean is disabled. Use a separate local/test database for tests.
 
-The `local` profile default JDBC URL uses the direct Neon endpoint and `DB_PASSWORD`. Optionally override `DB_JDBC_URL` and `DB_USERNAME`. Do not put the literal text `{환경변수 : DB_PASSWORD}` in a URL; supply the password as a separate environment variable. `DATABASE_URL` / `DATABASE_URL_POOLED` in PostgreSQL URI form are not automatically used by this configuration. Using the direct connection for migrations avoids transaction-pooler limitations.
+The local/dev profiles default to the tiny-days-dev Supabase direct PostgreSQL endpoint; prod defaults to tiny-days-prod. All use database postgres, username postgres, TLS (sslmode=require) and the separate DB_PASSWORD. Optionally override `DB_JDBC_URL` and `DB_USERNAME`. Do not put the literal text `{환경변수 : DB_PASSWORD}` in a URL; supply the password as a separate environment variable. `DATABASE_URL` / `DATABASE_URL_POOLED` in PostgreSQL URI form are not automatically used by this configuration. Using the direct connection for migrations avoids transaction-pooler limitations. Supabase direct endpoints require IPv6 unless the project has the IPv4 add-on. On an IPv4-only network, override DB_JDBC_URL and DB_USERNAME with the project Session pooler values (port 5432); keep the password separate. Do not embed user or password in the JDBC URL, since URL values can override the separate datasource credentials.
 
 ## Admin features
 
@@ -56,7 +56,7 @@ The `local` profile default JDBC URL uses the direct Neon endpoint and `DB_PASSW
 - Each animal uses one common PNG + JSON sprite sheet. Re-upload replaces the existing sheet; growth stages and separate action uploads are no longer part of the admin form. The JSON defines standing directions, walking and eating. Previously registered extra files remain available as archived assets, and the admin list and client use the same common sheet. Legacy database stage columns remain solely for compatibility with existing migrations and data; client APIs do not expose growth stages.
 - PNG only, up to 8MB and 4096×4096px. Frame width/height up to 2048px; up to 256 frames; 1–30 FPS. Frames are read left-to-right and then top-to-bottom. For a still image, use frame count 1 and its actual dimensions.
 - Images are re-encoded after validation; originals are stored in the configured private S3-compatible bucket under generated keys. Admin image previews are served through authenticated backend routes. No public storage ACL or secret is sent to the browser.
-- S3 uses path-style addressing and Singapore by default. Bucket creation is not performed by the application.
+- S3 uses path-style addressing and Supabase Seoul (ap-northeast-2) by default. local/dev use the development storage endpoint; prod uses production. Supply the selected project S3 access keys through SUPABASE_S3_ACCESS_KEY_ID and SUPABASE_S3_SECRET_ACCESS_KEY, not Supabase API keys. Bucket creation is not performed by the application.
 
 The desktop preview still draws its local placeholder assets; these management screens do not automatically replace the in-game sign, clouds or floor. Client asset retrieval and placement will need their own API integration.
 
@@ -70,7 +70,7 @@ Administrator password authentication is separate from end-user Google OAuth. Go
 
 New uploads are removed if the database transaction rolls back; replaced/deleted files are removed after the database commits. If storage cleanup fails, a warning identifies the generated object key for later cleanup. DB and S3 cannot share an atomic transaction, so a process crash during upload can leave an unreferenced object to clean up later.
 
-Tests use an isolated H2 database and mocked object storage, without touching Neon or uploading production files. Run `.\gradlew.bat test`. Public production login rate limiting/MFA should be configured at your gateway as appropriate before exposing the admin console.
+Tests use an isolated H2 database and mocked object storage, without touching Supabase or uploading production files. Run `.\gradlew.bat test`. Public production login rate limiting/MFA should be configured at your gateway as appropriate before exposing the admin console.
 
 Schema names follow `docs/tiny_days_wiki/db-naming.md`: entity-specific IDs, `reg_dtm`/`mod_dtm` timestamps, explicitly named PK/FK/UNIQUE/CHECK/indexes, and Korean `COMMENT ON` descriptions for every table and column. Ownership and its history are removed with the containing farm; catalog references are preserved by foreign keys.
 
@@ -102,9 +102,9 @@ V25에서 공용 gm_board_post 테이블을 생성한다. 관리자 /admin/board
 
 There is no shared application.properties. Each main profile contains complete settings:
 
-- local: existing Neon development defaults, localhost callback/origins, optional secure cookies.
-- dev: deployed beta environment; explicit database, storage, OAuth client ID/callback and origins; secure cookies required.
-- prod: production; the same explicit settings and secure cookies. Supply separate environment values and databases for dev and prod.
+- local: Supabase development DB/storage defaults, localhost callback/origins, optional secure cookies.
+- dev: deployed beta environment; Supabase development DB/storage defaults; explicit OAuth client ID/callback and origins; secure cookies required.
+- prod: production; Supabase production DB/storage defaults and secure cookies. Supply separate passwords and S3 credentials for dev and prod.
 
 Select the profile explicitly; there is no default profile. In PowerShell:
 
@@ -113,8 +113,12 @@ $env:SPRING_PROFILES_ACTIVE = 'local'
 .\gradlew.bat bootRun
 ```
 
-For deployment set SPRING_PROFILES_ACTIVE=dev or prod in the process/container environment. Set DB_JDBC_URL, DB_USERNAME, DB_PASSWORD, AWS_ENDPOINT_URL_S3, AWS_REGION, S3_BUCKET, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REDIRECT_URI and CLIENT_ORIGINS. Spring does not load .env automatically.
+For deployment set SPRING_PROFILES_ACTIVE=dev or prod in the process/container environment. Set DB_PASSWORD, SUPABASE_S3_ACCESS_KEY_ID, SUPABASE_S3_SECRET_ACCESS_KEY, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REDIRECT_URI and CLIENT_ORIGINS. DB_JDBC_URL, DB_USERNAME, AWS_ENDPOINT_URL_S3, AWS_REGION and S3_BUCKET are optional overrides. Existing environment values take precedence over profile defaults; remove obsolete Neon values. Spring does not load .env automatically.
 
 The test profile has complete isolated H2/mock-storage settings. Run tests without activating local/dev/prod.
 
 Withdrawal review: this split adds no tables, member references or storage objects and changes no deletion, anonymization or retention behavior. Existing withdrawal regression tests remain applicable. Any later database or asset migration must preserve current deletion state.
+
+Switching endpoints does not copy database rows or storage files. On an empty database Flyway runs the existing migrations. Copy any retained images under their existing object keys into the private tinydays bucket before serving their database records. Google authentication remains managed by Spring Boot.
+
+If JAVA_TOOL_OPTIONS or IDE VM options include `-Djava.net.preferIPv4Stack=true`, Java cannot use an IPv6-only direct DB endpoint. Use the project's Session pooler connection values, or remove that option only when the host network supports IPv6.
