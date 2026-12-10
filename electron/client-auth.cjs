@@ -87,6 +87,13 @@ async function createClientAuth({
     }
 
     async function handle(operation, payload = {}) {
+        if (operation === 'redeem-coupon') {
+            if (typeof payload.code !== 'string' || !/^[A-Za-z0-9_-]{4,40}$/.test(payload.code.trim()))
+                throw new Error('쿠폰번호는 영문·숫자·밑줄·하이픈 4~40자로 입력해주세요.');
+            const receipt = await api('me/coupons', {code: payload.code.trim()}, true);
+            await state().catch(() => {});
+            return receipt;
+        }
         if (operation === 'open-policy') {
             if (!['privacy', 'terms', 'contact'].includes(payload.page)) throw new Error('문서를 확인해주세요.');
             const url = payload.page === 'contact' ? 'mailto:okerryplatform@gmail.com' : new URL(base.pathname.replace(/api\/client\/$/, payload.page), base.origin).href;

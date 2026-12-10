@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/fragments/layout :: head('쿠폰 발급 관리')}"></head>
+<body class="app"><aside th:replace="~{admin/fragments/layout :: sidebar('coupons')}"></aside><main>
+<div class="toolbar"><h1>쿠폰 발급 관리</h1><a class="button" th:href="@{/admin/coupons/new}">쿠폰 발급</a></div>
+<p class="muted">공용 쿠폰번호를 게시판에 안내하면 사용자가 내 정보에서 입력할 수 있습니다. 계정당 한 번만 사용할 수 있습니다.</p>
+<div class="table-wrap"><table><thead><tr><th>이름 / 쿠폰번호</th><th>상태</th><th>누적 사용 / 한도</th><th>사용 기간 (한국 시간)</th><th>관리</th></tr></thead><tbody>
+<tr th:each="coupon : ${coupons}">
+    <td><strong th:text="${coupon.name}"></strong><br><code th:text="${coupon.code}"></code></td>
+    <td th:text="${dates.state(coupon)}"></td>
+    <td th:text="${coupon.usedCount + ' / ' + (coupon.maxUses == null ? '무제한' : coupon.maxUses)}"></td>
+    <td><span th:text="${coupon.startsAt == null ? '즉시' : dates.format(coupon.startsAt)}"></span> ~ <span th:text="${coupon.expiresAt == null ? '기한 없음' : dates.format(coupon.expiresAt)}"></span></td>
+    <td><a th:href="@{/admin/coupons/{id}(id=${coupon.id})}">보상 / 사용 내역</a></td>
+</tr><tr th:if="${coupons.empty}"><td colspan="5" class="empty">발급한 쿠폰이 없습니다.</td></tr>
+</tbody></table></div>
+<nav class="pagination" aria-label="쿠폰 목록 페이지"><a th:if="${page > 0}" th:href="@{/admin/coupons(page=${page - 1})}">이전</a><span th:text="${page + 1 + ' 페이지'}"></span><a th:if="${(page + 1) * 20 < total}" th:href="@{/admin/coupons(page=${page + 1})}">다음</a></nav>
+</main></body></html>

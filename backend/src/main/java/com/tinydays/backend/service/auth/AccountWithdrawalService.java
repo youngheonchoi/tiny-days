@@ -15,10 +15,13 @@ import org.springframework.web.server.ResponseStatusException;
 public class AccountWithdrawalService {
     private final MemberRepository members;
     private final AccountWithdrawalMapper mapper;
+    private final com.tinydays.backend.service.coupon.CouponRateLimiter couponLimiter;
 
-    public AccountWithdrawalService(MemberRepository members, AccountWithdrawalMapper mapper) {
+    public AccountWithdrawalService(MemberRepository members, AccountWithdrawalMapper mapper,
+                                    com.tinydays.backend.service.coupon.CouponRateLimiter couponLimiter) {
         this.members = members;
         this.mapper = mapper;
+        this.couponLimiter = couponLimiter;
     }
 
     @Transactional
@@ -32,6 +35,7 @@ public class AccountWithdrawalService {
         // Preserve animals already entrusted to the shelter, but remove the former owner's traces.
         mapper.deleteEvolutionHistory(memberId);
         mapper.deleteWalkHistory(memberId);
+        mapper.deleteCouponRedemptions(memberId);
         mapper.anonymizeIntakeReasons(memberId);
         mapper.detachShelteredAnimals(memberId);
         // Farm cascade deletes experience, grade, basket schedule and pending/opened baskets.
@@ -41,5 +45,9 @@ public class AccountWithdrawalService {
         mapper.deleteSocialIdentities(memberId);
         mapper.deleteAgreements(memberId);
         mapper.deleteMember(memberId);
+        org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                new org.springframework.transaction.support.TransactionSynchronization() {
+                    @Override public void afterCommit() { couponLimiter.forget(memberId); }
+                });
     }
 }

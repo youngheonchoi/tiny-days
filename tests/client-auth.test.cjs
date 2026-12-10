@@ -10,6 +10,29 @@ const token = 'a'.repeat(43);
 const attemptId = '11111111-1111-4111-8111-111111111111';
 const result = (value,status=200)=>new Response(status===204?null:JSON.stringify(value),{status});
 
+test('coupon bridge sends only the code under the native session and refreshes the profile after success', async () => {
+ const directory=fs.mkdtempSync(path.join(os.tmpdir(),'tiny-days-coupon-'));
+ try {
+  fs.writeFileSync(path.join(directory,'client-session.enc'),await safeStorage.encryptStringAsync(token));
+  let balance='0',attempts=0;const profiles=[];
+  const auth=await createClientAuth({directory,safeStorage,openExternal:async()=>{},onProfile:p=>profiles.push(p),request:async(url,options)=>{
+   assert.equal(options.headers.Authorization,'Bearer '+token);
+   const route=new URL(url).pathname;
+   if(route.endsWith('/me'))return result({authenticated:true,points:balance});
+   assert.equal(route,'/api/client/me/coupons');assert.equal(options.method,'POST');
+   assert.deepEqual(JSON.parse(options.body),{code:'winter2026'});attempts++;
+   if(attempts>1)return result({message:'이미 사용한 쿠폰이에요.'},409);
+   balance='1000';return result({code:'WINTER2026',points:'1000',items:[]});
+  }});
+  const receipt=await auth.handle('redeem-coupon',{code:' winter2026 ',points:'999999',memberId:attemptId});
+  assert.equal(receipt.points,'1000');assert.equal(profiles.at(-1).points,'1000');
+  await assert.rejects(auth.handle('redeem-coupon',{code:'winter2026'}),e=>e.status===409);
+  assert.equal((await auth.handle('state')).authenticated,true);
+  for(const code of ['', 'bad!', 'a'.repeat(41), '../me', 42])await assert.rejects(auth.handle('redeem-coupon',{code}));
+  assert.equal(attempts,2);
+ } finally {fs.rmSync(directory,{recursive:true,force:true});}
+});
+
 test('walk bridge validates animal place and idempotency IDs and keeps reward selection on the server', async () => {
  const directory=fs.mkdtempSync(path.join(os.tmpdir(),'tiny-days-walk-auth-'));
  const calls=[];

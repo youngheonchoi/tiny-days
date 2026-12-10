@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/fragments/layout :: head('쿠폰 상세')}"></head>
+<body class="app"><aside th:replace="~{admin/fragments/layout :: sidebar('coupons')}"></aside><main>
+<div class="toolbar"><h1 th:text="${coupon.name}"></h1><a th:href="@{/admin/coupons}">목록</a></div>
+<p class="notice" role="status" th:if="${message}" th:text="${message}"></p><p class="error" role="alert" th:if="${error}" th:text="${error}"></p>
+<dl class="member-info">
+    <dt>공용 쿠폰번호</dt><dd><strong><code th:text="${coupon.code}"></code></strong></dd>
+    <dt>현재 상태</dt><dd th:text="${dates.state(coupon)}"></dd>
+    <dt>누적 사용 / 한도</dt><dd th:text="${coupon.usedCount + ' / ' + (coupon.maxUses == null ? '무제한' : coupon.maxUses)}"></dd>
+    <dt>사용 시작 (한국 시간)</dt><dd th:text="${coupon.startsAt == null ? '발급 즉시' : dates.format(coupon.startsAt)}"></dd>
+    <dt>사용 종료 (한국 시간)</dt><dd th:text="${coupon.expiresAt == null ? '기한 없음' : dates.format(coupon.expiresAt)}"></dd>
+    <dt>포인트 보상</dt><dd th:text="${coupon.points + ' P'}"></dd>
+</dl>
+<h2>가방 아이템 보상</h2><div class="table-wrap"><table><thead><tr><th>종류</th><th>아이템</th><th>수량</th><th>카탈로그 상태</th></tr></thead><tbody>
+<tr th:each="reward : ${rewards}"><td th:text="${reward.typeName()}"></td><td th:text="${reward.name}"></td><td th:text="${reward.quantity}"></td><td th:text="${reward.active ? '사용' : '미사용 (쿠폰 사용 불가)'}"></td></tr>
+<tr th:if="${rewards.empty}"><td colspan="4" class="empty">아이템 보상 없음</td></tr></tbody></table></div>
+<p class="muted">계정당 1회 사용. 보상은 모두 지급되거나 실패 시 전체 취소됩니다. 바닥은 중복 보유할 수 없습니다. 발급 내용은 수정되지 않습니다.</p>
+<form method="post" th:action="@{/admin/coupons/{id}/status(id=${coupon.id})}">
+    <input type="hidden" name="version" th:value="${coupon.version}"><input type="hidden" name="active" th:value="${!coupon.active}">
+    <button type="submit" th:text="${coupon.active ? '쿠폰 사용 중지' : '쿠폰 사용 재개'}"></button>
+</form>
+<h2>최근 사용 내역 (최대 50건)</h2><p class="muted">탈퇴한 회원의 개인 사용 내역은 삭제합니다. 누적 사용 건수와 전체 한도는 유지됩니다. 재가입은 새 계정으로 취급합니다.</p>
+<div class="table-wrap"><table><thead><tr><th>농장주</th><th>농장</th><th>사용 시각 (한국 시간)</th></tr></thead><tbody>
+<tr th:each="entry : ${redemptions}"><td th:text="${entry.nickname}"></td><td th:text="${entry.farmName ?: '농장 없음'}"></td><td th:text="${dates.format(entry.usedAt)}"></td></tr>
+<tr th:if="${redemptions.empty}"><td colspan="3" class="empty">남아 있는 사용 내역이 없습니다.</td></tr></tbody></table></div>
+</main></body></html>

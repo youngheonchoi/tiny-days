@@ -52,6 +52,11 @@ public class FarmInventoryItem {
         quantity = Math.addExact(quantity, 1);
     }
 
+    public void addQuantity(long amount) {
+        if (amount <= 0 || "MAP_TILE".equals(assetType)) throw new IllegalArgumentException("Invalid item quantity");
+        quantity = Math.addExact(quantity, amount);
+    }
+
     public void consumeOne() {
         if (quantity <= 1) throw new IllegalStateException("Delete the last item instead");
         quantity--;

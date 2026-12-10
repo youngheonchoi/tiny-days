@@ -26,13 +26,16 @@ public class WorldAssetService {
     private final AnimalAssetStorage storage;
     private final PngSpriteValidator validator;
     private final com.tinydays.backend.mapper.farm.FarmInventoryRepository inventory;
+    private final com.tinydays.backend.mapper.coupon.CouponMapper coupons;
 
-    public WorldAssetService(WorldAssetRepository repository, AnimalAssetStorage storage, PngSpriteValidator validator, com.tinydays.backend.mapper.farm.FarmInventoryRepository inventory, WorldAssetMapper mapper) {
+    public WorldAssetService(WorldAssetRepository repository, AnimalAssetStorage storage, PngSpriteValidator validator, com.tinydays.backend.mapper.farm.FarmInventoryRepository inventory, WorldAssetMapper mapper,
+                             com.tinydays.backend.mapper.coupon.CouponMapper coupons) {
         this.repository = repository;
         this.storage = storage;
         this.validator = validator;
         this.inventory = inventory;
         this.mapper = mapper;
+        this.coupons = coupons;
     }
 
     public static String typeFor(String section) {
@@ -152,6 +155,7 @@ public class WorldAssetService {
     @Transactional
     public void delete(String section, UUID id) {
         var asset = get(section, id);
+        if (coupons.usesItem(id)) throw new IllegalArgumentException("쿠폰 보상으로 등록된 아이템은 삭제할 수 없습니다. 사용 여부를 변경해주세요.");
         if (inventory.existsByWorldAssetId(id))
             throw new IllegalArgumentException("사용자가 보유한 타일은 삭제할 수 없습니다. 사용 여부를 변경해주세요.");
         String key = asset.getObjectKey();

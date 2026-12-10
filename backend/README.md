@@ -1,5 +1,13 @@
 # Tiny Days backend
 
+## Coupons
+
+Administrators issue shared codes at `/admin/coupons`: points and any combination of active decoration, floor and toy catalog items. Baskets and animals are excluded. Codes are case-insensitive ASCII letters/digits/underscore/hyphen, 4–40 characters. Start/end times use Asia/Seoul; blank dates mean immediate/no expiry. A blank global limit means unlimited. Issued code/rewards/period/limit are immutable; administrators can stop/resume with version checks and view counts and the latest 50 personal receipts. Post the code and conditions in the existing board manually.
+
+Members redeem through **내 정보 → 쿠폰 입력**, `POST /api/client/me/coupons` with `{code}`. The member must have a farm. The server grants points and inventory in the same transaction as the receipt under the shared member lock and coupon row lock. A `(member_id,coupon_id)` primary key prevents repeat grants; the coupon row serializes global limits. Repeated guesses are limited to 10 attempts per account per minute. An already-owned floor, inactive reward or quantity/point overflow cancels the whole redemption and leaves the coupon unused. Floors are permanently owned once; decoration/toy rewards stack. Coupon points increase the balance and total earned points, with no experience gain.
+
+V41 retains shared definitions and non-identifying aggregate counts, deletes personal receipts on withdrawal, and prevents deleting referenced catalog items. Withdrawal does not replenish the global limit. Re-registering the same Google identity creates a fresh account that may redeem again within the remaining global limit. See `docs/account-withdrawal.md`.
+
 ## Policy pages and signup
 
 `/privacy` and `/terms` are public policy pages; `/api/client/policies` reports the current document versions and whether registration is available. Review `docs/privacy-policy-draft.md` and `docs/terms-of-service-draft.md`, then run `node scripts/prepare-policies.cjs` from the repository root to regenerate the bundled policy fragments. Keep prior published versions and increment `LegalPolicyService.VERSION` when publishing changed documents.

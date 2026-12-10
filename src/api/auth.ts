@@ -9,6 +9,7 @@ export type Profile = {
     totalEarnedPoints?: string | null
 };
 export type AuthOperation =
+        'redeem-coupon' |
         'walk-state' | 'walk-start' | 'care-equipment' |
         'signup' | 'policies' | 'open-policy' |
         'basket-visit' | 'basket-collect' | 'basket-open' | 'gift-visit'
@@ -81,6 +82,7 @@ async function request(route: string, body?: unknown, authorized = false) {
 
 // The browser fallback is for local web development; desktop secrets stay in the main process.
 async function webAuth(operation: AuthOperation, payload: Record<string, string>) {
+    if (operation === 'redeem-coupon') return request('/me/coupons', {code: payload.code}, true);
     if (operation === 'open-policy') {
         if (!['privacy', 'terms', 'contact'].includes(payload.page)) throw new Error('문서를 확인해주세요.');
         const url = payload.page === 'contact' ? 'mailto:okerryplatform@gmail.com' : base.replace(/\/api\/client$/, '/' + payload.page);
