@@ -4,7 +4,7 @@ import type {Profile} from '../api/auth';
 import FarmGradeIcon from './FarmGradeIcon';
 import Toast from './Toast';
 import MenuTitle from './MenuTitle';
-import CouponDialog from './CouponDialog';
+import CouponForm from './CouponForm';
 
 type Overview = {
     profile: Profile;
@@ -30,7 +30,6 @@ const number = (value: string) => /^-?\d+$/.test(value) ? BigInt(value).toLocale
 
 export default function AccountOverview({onWithdrawn}: { onWithdrawn: () => void }) {
     const [withdrawOpen, setWithdrawOpen] = useState(false);
-    const [couponOpen, setCouponOpen] = useState(false);
     const [data, setData] = useState<Overview | null>(null);
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(true);
@@ -108,8 +107,8 @@ export default function AccountOverview({onWithdrawn}: { onWithdrawn: () => void
                 </article>
             </div>
             <div className="account-coupon-panel">
-                <div><h2>쿠폰 선물 받기</h2><p>게시판에서 받은 쿠폰으로 포인트와 아이템을 받아보세요.</p></div>
-                <button type="button" className="primary" onClick={() => setCouponOpen(true)}>쿠폰 입력</button>
+                <h2>쿠폰 입력</h2>
+                <CouponForm/>
             </div>
             <div className="account-withdraw-footer">
                 <button type="button" className="account-withdraw-button" onClick={() => setWithdrawOpen(true)}>회원탈퇴
@@ -117,7 +116,6 @@ export default function AccountOverview({onWithdrawn}: { onWithdrawn: () => void
             </div>
         </>}
         {withdrawOpen && <WithdrawDialog onClose={() => setWithdrawOpen(false)} onWithdrawn={onWithdrawn}/>}
-        {couponOpen && <CouponDialog onClose={() => setCouponOpen(false)}/>}
     </section>;
 }
 

@@ -60,8 +60,8 @@
 
 ## 사용자 사용 방법과 보상 처리
 
-1. **내 정보 → 쿠폰 입력**을 누른다.
-2. 게시판에서 확인한 쿠폰번호를 입력하고 **사용하기**를 누른다.
+1. **내 정보**의 **쿠폰 입력** 영역에서 쿠폰번호 입력란과 **확인** 버튼을 바로 확인한다.
+2. 입력란에 게시판에서 확인한 쿠폰번호를 입력하고 **확인**을 누른다. 사용 결과와 오류도 같은 영역에 표시된다.
 3. 성공 화면에서 받은 포인트와 아이템 수량을 확인한다.
 4. 포인트 잔액과 가방을 확인한다. 지급한 아이템을 자동으로 배치하거나 장착하지 않는다.
 
@@ -122,7 +122,7 @@ V41 마이그레이션은 다음 테이블을 추가한다. 기존 마이그레�
 | 반복 입력 제한 | `service/coupon/CouponRateLimiter.java` |
 | SQL·사용 내역 조회 | `mapper/coupon/CouponMapper.java` |
 | 스키마 | `db/migration/V41__coupons.sql` |
-| 사용자 화면 | `src/ui/AccountOverview.tsx`, `src/ui/CouponDialog.tsx` |
+| 사용자 화면 | `src/ui/AccountOverview.tsx`, `src/ui/CouponForm.tsx` |
 | API 연결·창 갱신 | `src/api/auth.ts`, `electron/client-auth.cjs`, `electron/main.cjs` |
 | 탈퇴 | `controller/auth/AccountWithdrawalController.java`, `service/auth/AccountWithdrawalService.java`, `mapper/auth/AccountWithdrawalMapper.java` |
 
