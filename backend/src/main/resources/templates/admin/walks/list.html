@@ -3,8 +3,8 @@
 <head th:replace="~{admin/fragments/layout :: head('산책 장소 관리')}"></head>
 <body class="app"><aside th:replace="~{admin/fragments/layout :: sidebar('walks')}"></aside><main>
 <div class="toolbar"><h1>산책 장소 관리</h1><a class="button" th:href="@{/admin/walks/new}">산책 장소 등록</a></div>
-<p class="muted">산책은 모든 장소에서 1시간입니다. 장소별로 장난감 발견 확률과 보상 장난감을 설정하세요. 미사용으로 바꾸면 새 출발만 중단됩니다.</p>
-<div class="table-wrap"><table><thead><tr><th>장소</th><th>설명</th><th>장난감 발견 확률</th><th>상태</th><th>관리</th></tr></thead><tbody>
-<tr th:each="place : ${places}"><td th:text="${place.name}"></td><td th:text="${place.description}"></td><td th:text="${place.dropChance + '%'}"></td><td th:text="${place.active ? '사용' : '미사용'}"></td><td><a th:href="@{/admin/walks/{id}(id=${place.id})}">수정 / 보상 설정</a></td></tr>
-<tr th:if="${places.empty}"><td colspan="5" class="empty">등록된 산책 장소가 없습니다.</td></tr>
+<p class="muted">장소별로 소요 시간, 포만감 감소량, 친밀도 증가량, 장난감 발견 확률과 보상 장난감을 설정하세요. 미사용으로 바꾸면 새 출발만 중단됩니다.</p>
+<div class="table-wrap"><table><thead><tr><th>장소</th><th>설명</th><th>소요 시간</th><th>포만감 감소량</th><th>친밀도 증가량</th><th>장난감 발견 확률</th><th>상태</th><th>관리</th></tr></thead><tbody>
+<tr th:each="place : ${places}"><td th:text="${place.name}"></td><td th:text="${place.description}"></td><td th:text="${place.durationMinutes + '분'}"></td><td th:text="${'−' + place.fullnessCost + '%p'}"></td><td th:text="${'+' + place.intimacyGain + '%p'}"></td><td th:text="${place.dropChance + '%'}"></td><td th:text="${place.active ? '사용' : '미사용'}"></td><td><a th:href="@{/admin/walks/{id}(id=${place.id})}">수정 / 보상 설정</a></td></tr>
+<tr th:if="${places.empty}"><td colspan="8" class="empty">등록된 산책 장소가 없습니다.</td></tr>
 </tbody></table></div></main></body></html>

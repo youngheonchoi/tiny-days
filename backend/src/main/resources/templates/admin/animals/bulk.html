@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/fragments/layout :: head(${parent == null ? '동물 여러 종 등록' : '성장 동물 여러 종 등록'})}"></head>
+<body class="app"><aside th:replace="~{admin/fragments/layout :: sidebar('animals')}"></aside><main>
+<div class="toolbar"><h1 th:text="${parent == null ? '동물 여러 종 등록' : parent.name + ' · 성장 동물 여러 종 등록'}"></h1><a th:href="@{${backPath}}">목록</a></div>
+<div class="admin-toast" data-admin-toast hidden role="status" aria-live="polite" th:if="${error}" th:text="${error}"></div>
+<form class="edit-form bulk-animal-form" method="post" enctype="multipart/form-data" th:action="@{${batchPath}}" data-bulk-animals th:attr="data-children=${parent != null}">
+<label for="animal-files">PNG·JSON 선택</label><input id="animal-files" type="file" name="files" accept="image/png,application/json,.png,.json" multiple required aria-describedby="animal-file-help">
+<small id="animal-file-help">같은 이름의 PNG와 JSON을 함께 선택해주세요. 예: 쿼카.png + 쿼카.json. 최대 50쌍, 전체 8MB까지 등록할 수 있어요. 파일명을 동물 이름으로 사용해요.</small>
+<small>JSON의 image 값은 해당 PNG 파일명과 같아야 해요. <a th:href="@{/admin/templates/animal-spritesheet.json}" download="animal-spritesheet.json">JSON 양식 다운로드</a></small>
+<div class="table-wrap bulk-animal-selection" hidden><table><thead><tr><th>동물 이름</th><th>선택 파일</th><th th:if="${parent != null}">성장 확률 (%)</th></tr></thead><tbody></tbody></table></div>
+<th:block th:if="${parent == null}"><label for="bulk-care-points">공통 돌봄 보상 포인트</label><input id="bulk-care-points" name="carePoints" type="number" min="0" max="1000000" required th:value="${form['carePoints']}"></th:block>
+<small th:if="${parent != null}">각 동물의 성장 확률을 입력해주세요. 돌봄 보상은 기본 동물을 따라요. 확률 합계가 100%를 넘으면 입력 비율대로 추첨해요.</small>
+<label class="check"><input type="checkbox" name="active" value="true" th:checked="${form['active'] == 'true'}"> 등록 후 사용</label>
+<div class="actions"><button type="submit">선택한 동물 등록</button><a th:href="@{${backPath}}">취소</a></div>
+</form></main></body></html>

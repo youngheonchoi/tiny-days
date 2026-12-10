@@ -46,7 +46,7 @@ public class AccountWithdrawalMapper {
     }
 
     public int detachShelteredAnimals(UUID memberId) {
-        return jdbc.update("update gm_farm_animal set farm_id=null,custom_name=null,toy_item_id=null,walk_end_dtm=null,fullness=100,health=100,intimacy=0,last_pet_dtm=null,state_check_dtm=CURRENT_TIMESTAMP,daily_state_check_dtm=CURRENT_TIMESTAMP,reg_dtm=CURRENT_TIMESTAMP where sheltered=true and farm_id in (select farm_id from gm_farm where member_id=?)", memberId);
+        return jdbc.update("update gm_farm_animal set farm_id=null,custom_name=null,toy_item_id=null,walk_end_dtm=null,walk_fullness_cost=null,walk_intimacy_gain=null,fullness=100,health=100,intimacy=0,last_pet_dtm=null,state_check_dtm=CURRENT_TIMESTAMP,daily_state_check_dtm=CURRENT_TIMESTAMP,reg_dtm=CURRENT_TIMESTAMP where sheltered=true and farm_id in (select farm_id from gm_farm where member_id=?)", memberId);
     }
 
     public int deleteFarm(UUID memberId) {

@@ -11,14 +11,14 @@ public class AnimalWalkMapper {
     private final JdbcTemplate jdbc;
     public AnimalWalkMapper(JdbcTemplate jdbc) { this.jdbc = jdbc; }
 
-    public record Place(UUID id, String name, String description, boolean active, int dropChance, long version) {}
+    public record Place(UUID id, String name, String description, boolean active, int dropChance, int fullnessCost, int intimacyGain, int durationMinutes, long version) {}
     public record Reward(UUID itemId, String name, String grade, int weight, boolean active) {}
     public record Walk(UUID id, UUID farmId, UUID ownedAnimalId, UUID placeId, String animalName,
                        String placeName, Instant startedAt, Instant returnsAt, boolean completed, UUID rewardItemId, String toyName) {}
 
     public List<Place> places() {
         return jdbc.query("select * from gm_walk_place order by name,walk_place_id", (r,n) -> new Place(
-                r.getObject("walk_place_id",UUID.class),r.getString("name"),r.getString("description"),r.getBoolean("active"),r.getInt("drop_chance"),r.getLong("version")));
+                r.getObject("walk_place_id",UUID.class),r.getString("name"),r.getString("description"),r.getBoolean("active"),r.getInt("drop_chance"),r.getInt("fullness_cost"),r.getInt("intimacy_gain"),r.getInt("duration_minutes"),r.getLong("version")));
     }
     public Place place(UUID id) {
         return places().stream().filter(p -> p.id().equals(id)).findFirst()
@@ -28,18 +28,18 @@ public class AnimalWalkMapper {
         return jdbc.query("select r.item_id,i.name,t.grade,r.weight,i.active from gm_walk_reward r join gm_item i on i.item_id=r.item_id join gm_toy_item t on t.item_id=r.item_id where r.walk_place_id=? order by i.code,r.item_id",
                 (r,n) -> new Reward(r.getObject("item_id",UUID.class),r.getString("name"),r.getString("grade"),r.getInt("weight"),r.getBoolean("active")),place);
     }
-    public void create(UUID id, String name, String description, boolean active, int chance) {
-        jdbc.update("insert into gm_walk_place(walk_place_id,name,description,active,drop_chance) values(?,?,?,?,?)",id,name,description,active,chance);
+    public void create(UUID id, String name, String description, boolean active, int chance, int fullnessCost, int intimacyGain, int durationMinutes) {
+        jdbc.update("insert into gm_walk_place(walk_place_id,name,description,active,drop_chance,fullness_cost,intimacy_gain,duration_minutes) values(?,?,?,?,?,?,?,?)",id,name,description,active,chance,fullnessCost,intimacyGain,durationMinutes);
     }
-    public boolean update(UUID id, long version, String name, String description, boolean active, int chance) {
-        return jdbc.update("update gm_walk_place set name=?,description=?,active=?,drop_chance=?,version=version+1,mod_dtm=CURRENT_TIMESTAMP where walk_place_id=? and version=?",name,description,active,chance,id,version)==1;
+    public boolean update(UUID id, long version, String name, String description, boolean active, int chance, int fullnessCost, int intimacyGain, int durationMinutes) {
+        return jdbc.update("update gm_walk_place set name=?,description=?,active=?,drop_chance=?,fullness_cost=?,intimacy_gain=?,duration_minutes=?,version=version+1,mod_dtm=CURRENT_TIMESTAMP where walk_place_id=? and version=?",name,description,active,chance,fullnessCost,intimacyGain,durationMinutes,id,version)==1;
     }
     public void replaceRewards(UUID id, Map<UUID,Integer> weights) {
         jdbc.update("delete from gm_walk_reward where walk_place_id=?",id);
         weights.forEach((toy,weight) -> jdbc.update("insert into gm_walk_reward(walk_place_id,item_id,weight) values(?,?,?)",id,toy,weight));
     }
-    public void start(UUID id, UUID farm, UUID animal, UUID place, UUID toy, Instant now) {
-        jdbc.update("insert into gm_animal_walk(walk_id,farm_id,farm_animal_id,walk_place_id,reward_item_id,reg_dtm,return_dtm) values(?,?,?,?,?,?,?)",id,farm,animal,place,toy,Timestamp.from(now),Timestamp.from(now.plusSeconds(3600)));
+    public void start(UUID id, UUID farm, UUID animal, UUID place, UUID toy, Instant now, Instant returnsAt) {
+        jdbc.update("insert into gm_animal_walk(walk_id,farm_id,farm_animal_id,walk_place_id,reward_item_id,reg_dtm,return_dtm) values(?,?,?,?,?,?,?)",id,farm,animal,place,toy,Timestamp.from(now),Timestamp.from(returnsAt));
     }
     private List<Walk> query(String condition, Object... args) {
         return jdbc.query("select w.*,coalesce(a.custom_name,c.name) animal_name,p.name place_name,i.name toy_name from gm_animal_walk w join gm_farm_animal a on a.farm_animal_id=w.farm_animal_id join gm_animal c on c.animal_id=a.animal_id join gm_walk_place p on p.walk_place_id=w.walk_place_id left join gm_item i on i.item_id=w.reward_item_id " + condition,

@@ -66,7 +66,7 @@ class AnimalCareStateTests {
 
     @Test void walkingPausesHourlyHungerAndReturnsExactlyOnceWithThirtyFullnessAndFiveIntimacy() {
         var start=java.time.Instant.parse("2026-12-01T23:30:00Z"); var a=at(start);
-        a.pet(start,99); a.startWalk(start);
+        a.pet(start,99); a.startWalk(start,30,5,60);
         a.advance(start.plusSeconds(3599));
         assertThat(a.getFullness()).isEqualTo(100); assertThat(a.getIntimacy()).isEqualTo(99);
         assertThat(a.getHealth()).isEqualTo(100); assertThat(a.isWalking(start.plusSeconds(3599))).isTrue();
@@ -77,9 +77,25 @@ class AnimalCareStateTests {
         a.advance(start.plusSeconds(7200)); assertThat(a.getFullness()).isEqualTo(65);
     }
 
+    @Test void configuredWalkDurationControlsTheExactReturnAndPausesHunger() {
+        var start=java.time.Instant.parse("2026-12-01T23:30:00Z"); var a=at(start);
+        a.startWalk(start,7,12,120);
+        a.advance(start.plusSeconds(7199));
+        assertThat(a.getWalkEndsAt()).isEqualTo(start.plusSeconds(7200));
+        assertThat(a.getFullness()).isEqualTo(100); assertThat(a.getIntimacy()).isZero();
+        a.advance(start.plusSeconds(7200));
+        assertThat(a.getWalkEndsAt()).isNull();
+        assertThat(a.getFullness()).isEqualTo(93); assertThat(a.getIntimacy()).isEqualTo(12);
+        a.advance(start.plusSeconds(10800));
+        assertThat(a.getFullness()).isEqualTo(88); assertThat(a.getIntimacy()).isEqualTo(12);
+        var shortWalk=at(start); shortWalk.startWalk(start,0,0,1);
+        shortWalk.advance(start.plusSeconds(59)); assertThat(shortWalk.getWalkEndsAt()).isNotNull();
+        shortWalk.advance(start.plusSeconds(60)); assertThat(shortWalk.getWalkEndsAt()).isNull();
+        assertThat(shortWalk.getFullness()).isEqualTo(100);
+    }
     @Test void longOfflineWalkCompletionMatchesChronologicalDailyAdvancement() {
         var start=java.time.Instant.parse("2026-12-01T23:00:00Z"); var bulk=at(start); var daily=at(start);
-        bulk.startWalk(start); daily.startWalk(start);
+        bulk.startWalk(start,30,5,60); daily.startWalk(start,30,5,60);
         bulk.advance(start.plusSeconds(10*86400));
         for(int hour=1;hour<=240;hour++) daily.advance(start.plusSeconds(hour*3600L));
         assertThat(bulk.getFullness()).isEqualTo(daily.getFullness());

@@ -23,7 +23,7 @@ public class WalkPlaceAdminController {
         return "admin/walks/list";
     }
     @GetMapping("/new") String create(Model model) {
-        model.addAttribute("form",Map.of("name","","description","","active","false","dropChance","30"));
+        model.addAttribute("form",Map.of("name","","description","","active","false","dropChance","30","fullnessCost","30","intimacyGain","5","durationMinutes","60"));
         return form(null,model);
     }
     @GetMapping("/{id}") String edit(@PathVariable UUID id, Model model) {
@@ -31,6 +31,8 @@ public class WalkPlaceAdminController {
         var values=new HashMap<String,String>();
         values.put("name",place.name()); values.put("description",place.description());
         values.put("active",Boolean.toString(place.active())); values.put("dropChance",Integer.toString(place.dropChance()));
+        values.put("fullnessCost",Integer.toString(place.fullnessCost())); values.put("intimacyGain",Integer.toString(place.intimacyGain()));
+        values.put("durationMinutes",Integer.toString(place.durationMinutes()));
         values.put("version",Long.toString(place.version()));
         mapper.rewards(id).forEach(r -> values.put("weight_"+r.itemId(),Integer.toString(r.weight())));
         model.addAttribute("form",values);

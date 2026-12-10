@@ -40,7 +40,7 @@ public class FriendService {
         this.items=items; this.placements=placements; this.care=care; this.shelter=shelter; this.tiles=tiles; this.decorations=decorations; this.storage=storage;
     }
     public record Friend(UUID id, String nickname, String farmName, String grade, boolean greeted, boolean gifted, boolean petted, boolean giftFull, boolean available) {}
-    public record Request(UUID id, String nickname, boolean incoming, boolean available) {}
+    public record Request(UUID id, String nickname, String farmName, String grade, boolean incoming, boolean available) {}
     public record State(String code, List<Friend> friends, List<Request> requests, boolean unread, Instant serverTime, Instant nextResetAt) {}
     public record NewsState(List<FriendMapper.News> news, Instant serverTime) {}
     public record Box(UUID id, String sender, String toyName, double position) {}
@@ -81,7 +81,8 @@ public class FriendService {
             boolean available=other.get().isActive() && f.isPresent();
             if(r.accepted()) list.add(new Friend(r.otherId(),other.get().getNickname(),f.map(Farm::getName).orElse("농장 없음"),f.map(v->v.getGrade().name()).orElse("SEED"),
                 mapper.done(member,r.otherId(),day,"GREET"),mapper.done(member,r.otherId(),day,"GIFT"),mapper.done(member,r.otherId(),day,"PET"),mapper.giftLoad(r.otherId(),now)>=5,available));
-            else requests.add(new Request(r.otherId(),other.get().getNickname(),!r.requesterId().equals(member),available));
+            else requests.add(new Request(r.otherId(),other.get().getNickname(),f.map(Farm::getName).orElse("농장 없음"),
+                f.map(v->v.getGrade().name()).orElse("SEED"),!r.requesterId().equals(member),available));
         }
         list.sort(Comparator.comparing(Friend::nickname).thenComparing(Friend::id));
         requests.sort(Comparator.comparing(Request::nickname));

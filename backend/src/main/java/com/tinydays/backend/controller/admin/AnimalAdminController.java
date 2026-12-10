@@ -42,7 +42,7 @@ public class AnimalAdminController {
 
     @GetMapping("/new")
     String newAnimal(Model model) {
-        model.addAttribute("form", Map.of("code", "", "name", "", "description", "", "active", "true", "carePoints", "0"));
+        model.addAttribute("form", Map.of("name", "", "description", "", "active", "true", "carePoints", "0"));
         return "admin/animals/new";
     }
 
@@ -55,10 +55,59 @@ public class AnimalAdminController {
         } catch (IllegalArgumentException exception) {
             model.addAttribute("error", exception.getMessage());
         } catch (DataIntegrityViolationException exception) {
-            model.addAttribute("error", "이미 사용 중인 동물 코드입니다.");
+            model.addAttribute("error", "동물 등록이 다른 요청과 충돌했습니다. 다시 등록해주세요.");
         }
         model.addAttribute("form", form);
         return "admin/animals/new";
+    }
+
+    @GetMapping("/bulk")
+    String bulk(Model model) {
+        model.addAttribute("form",Map.of("active","true","carePoints","0"));
+        return bulkModel(null,model);
+    }
+
+    @GetMapping("/{id}/children/bulk")
+    String bulkChildren(@PathVariable UUID id, Model model) {
+        model.addAttribute("form",Map.of("active","true"));
+        return bulkModel(id,model);
+    }
+
+    @PostMapping("/bulk")
+    String bulk(@RequestParam Map<String,String> form, @RequestParam(name="files",required=false) List<MultipartFile> files,
+                Model model, RedirectAttributes redirect) {
+        return saveBulk(null,form,files,model,redirect);
+    }
+
+    @PostMapping("/{id}/children/bulk")
+    String bulkChildren(@PathVariable UUID id, @RequestParam Map<String,String> form,
+                        @RequestParam(name="files",required=false) List<MultipartFile> files, Model model, RedirectAttributes redirect) {
+        return saveBulk(id,form,files,model,redirect);
+    }
+
+    private String saveBulk(UUID parentId, Map<String,String> form, List<MultipartFile> files, Model model, RedirectAttributes redirect) {
+        try {
+            int count=service.createBulk(parentId,form,files);
+            redirect.addFlashAttribute("message",count+"종 "+(parentId==null ? "동물을" : "성장 동물을")+" 등록했어요.");
+            return parentId==null ? "redirect:/admin/animals" : "redirect:/admin/animals/"+parentId+"#children";
+        } catch (IllegalArgumentException e) {
+            model.addAttribute("error",e.getMessage());
+        } catch (StorageException | DataIntegrityViolationException | ObjectOptimisticLockingFailureException e) {
+            model.addAttribute("error","동물을 등록하지 못했어요. 파일을 다시 선택해 등록해주세요.");
+        }
+        model.addAttribute("form",form);
+        return bulkModel(parentId,model);
+    }
+
+    private String bulkModel(UUID parentId, Model model) {
+        if (parentId!=null) {
+            var parent=service.get(parentId);
+            if (parent.getParentAnimalId()!=null) throw new org.springframework.web.server.ResponseStatusException(HttpStatus.NOT_FOUND);
+            model.addAttribute("parent",parent);
+        }
+        model.addAttribute("batchPath",parentId==null ? "/admin/animals/bulk" : "/admin/animals/"+parentId+"/children/bulk");
+        model.addAttribute("backPath",parentId==null ? "/admin/animals" : "/admin/animals/"+parentId+"#children");
+        return "admin/animals/bulk";
     }
 
     @GetMapping("/{id}")
@@ -76,7 +125,7 @@ public class AnimalAdminController {
             service.createChild(id, form);
             redirect.addFlashAttribute("message", "성장 동물을 등록했습니다. 아래에서 해당 동물의 PNG와 JSON을 등록해주세요.");
         } catch (IllegalArgumentException | DataIntegrityViolationException ex) {
-            redirect.addFlashAttribute("childError", ex instanceof IllegalArgumentException ? ex.getMessage() : "이미 사용 중인 동물 코드입니다.");
+            redirect.addFlashAttribute("childError", ex instanceof IllegalArgumentException ? ex.getMessage() : "동물 등록이 다른 요청과 충돌했습니다. 다시 등록해주세요.");
             redirect.addFlashAttribute("childForm", form);
         }
         return "redirect:/admin/animals/" + id + "#children";
@@ -169,7 +218,7 @@ public class AnimalAdminController {
         model.addAttribute("growthReady", service.growthReady(id));
         if (animal.getParentAnimalId() != null) model.addAttribute("parent", service.get(animal.getParentAnimalId()));
         if (!model.containsAttribute("childForm"))
-            model.addAttribute("childForm", Map.of("code", "", "name", "", "description", "", "probability", "0"));
+            model.addAttribute("childForm", Map.of("name", "", "description", "", "probability", "0"));
         return "admin/animals/detail";
     }
 }

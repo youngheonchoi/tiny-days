@@ -56,10 +56,9 @@ public class WorldAssetService {
     @Transactional
     public UUID create(String section, Map<String, String> form) {
         String type = typeFor(section);
-        String code = FormValues.text(form, "code", "코드", 2, 50).toLowerCase(Locale.ROOT);
-        if (!code.matches("[a-z][a-z0-9_-]{1,49}"))
-            throw new IllegalArgumentException("코드는 영문 소문자로 시작하고 영문·숫자·밑줄·하이픈만 사용할 수 있습니다.");
-        if (repository.existsByTypeAndCode(type, code)) throw new IllegalArgumentException("이미 사용 중인 코드입니다.");
+        String code;
+        do { code = type.toLowerCase(Locale.ROOT) + "_" + UUID.randomUUID().toString().replace("-", ""); }
+        while (repository.existsByTypeAndCode(type, code));
         var asset = new WorldAsset(type, code, FormValues.text(form, "name", "이름", 1, 80),
                 FormValues.text(form, "description", "설명", 0, 1000), "true".equals(form.get("active")));
         configurePrice(asset, form);
@@ -108,9 +107,7 @@ public class WorldAssetService {
 
     private void configureToy(WorldAsset asset, Map<String, String> form) {
         if (!asset.getType().equals("TOY")) return;
-        var copy = new HashMap<>(form);
-        copy.putIfAbsent("grade", "일반");
-        copy.putIfAbsent("intimacyGain", "1");
+        var copy = formWithToyDefaults(form);
         String grade = FormValues.text(copy, "grade", "등급", 1, 30);
         if (!List.of("일반", "특별", "희귀", "명품").contains(grade))
             throw new IllegalArgumentException("등급은 일반, 특별, 희귀, 명품 중 선택해주세요.");
@@ -118,10 +115,61 @@ public class WorldAssetService {
         mapper.updateToy(grade, gain, asset.getId());
     }
 
+    private Map<String,String> formWithToyDefaults(Map<String,String> form) {
+        var copy=new HashMap<>(form);
+        copy.putIfAbsent("grade","일반"); copy.putIfAbsent("intimacyGain","1");
+        return copy;
+    }
+
     public Map<String, String> toyDefinition(WorldAsset asset) {
         if (!asset.getType().equals("TOY")) return Map.of("grade", "일반", "intimacyGain", "1");
         var row = mapper.toyDefinition(asset.getId());
         return Map.of("grade", row.get("grade").toString(), "intimacyGain", row.get("intimacy_gain").toString());
+    }
+
+    private record BulkUpload(String name, Map<String,Object> image) {}
+
+    @Transactional
+    public int createBulk(String section, Map<String,String> form, List<MultipartFile> files) {
+        typeFor(section);
+        String label=switch(section) { case "maps" -> "타일"; case "structures" -> "구조물"; default -> "장난감"; };
+        if (files == null || files.isEmpty() || files.size() > 50)
+            throw new IllegalArgumentException("PNG 파일을 1~50개 선택해주세요.");
+        if (files.stream().mapToLong(MultipartFile::getSize).sum() > PngSpriteValidator.MAX_BYTES)
+            throw new IllegalArgumentException("선택한 파일의 전체 용량은 8MB 이하여야 합니다.");
+        int price=section.equals("toys") ? 0 : FormValues.number(form,"price","가격",0,1000000);
+        String grade="일반"; int intimacyGain=1;
+        if (section.equals("toys")) {
+            grade=FormValues.text(formWithToyDefaults(form),"grade","등급",1,30);
+            if (!List.of("일반","특별","희귀","명품").contains(grade))
+                throw new IllegalArgumentException("등급은 일반, 특별, 희귀, 명품 중 선택해주세요.");
+            intimacyGain=FormValues.number(formWithToyDefaults(form),"intimacyGain","친밀도 증가량",1,100);
+        }
+        var uploads=new ArrayList<BulkUpload>();
+        long totalBytes=0;
+        // Validate the entire selection before writing rows or uploading objects.
+        for (var file:files) {
+            String filename=Optional.ofNullable(file.getOriginalFilename()).orElse("").replace('\\','/');
+            filename=filename.substring(filename.lastIndexOf('/')+1);
+            if (!filename.toLowerCase(Locale.ROOT).endsWith(".png"))
+                throw new IllegalArgumentException("PNG 파일만 선택해주세요.");
+            String name=filename.substring(0,filename.length()-4).strip();
+            FormValues.text(Map.of("name",name),"name","파일명",1,80);
+            Map<String,Object> image;
+            try { image=validator.validate(file,1,1,1); }
+            catch (IllegalArgumentException e) { throw new IllegalArgumentException(filename+": "+e.getMessage()); }
+            if ((int)image.get("width")>2048 || (int)image.get("height")>2048)
+                throw new IllegalArgumentException(filename+": "+label+" 가로·세로는 최대 2048px입니다.");
+            totalBytes+=((byte[])image.get("bytes")).length;
+            if (totalBytes>PngSpriteValidator.MAX_BYTES)
+                throw new IllegalArgumentException("변환된 PNG의 전체 용량은 8MB 이하여야 합니다.");
+            uploads.add(new BulkUpload(name,image));
+        }
+        for (var tile:uploads) {
+            var id=create(section,Map.of("name",tile.name(),"price",Integer.toString(price),"active",Boolean.toString("true".equals(form.get("active"))),"grade",grade,"intimacyGain",Integer.toString(intimacyGain)));
+            storeImage(get(section,id),tile.image(),(int)tile.image().get("width"),(int)tile.image().get("height"),1,1);
+        }
+        return uploads.size();
     }
 
     @Transactional
@@ -133,8 +181,12 @@ public class WorldAssetService {
         int count = FormValues.number(form, "frameCount", "프레임 수", 1, 256);
         int fps = FormValues.number(form, "fps", "FPS", 1, 30);
         var image = validator.validate(file, fw, fh, count);
+        storeImage(asset,image,fw,fh,count,fps);
+    }
+
+    private void storeImage(WorldAsset asset, Map<String,Object> image, int fw, int fh, int count, int fps) {
         String oldKey = asset.getObjectKey();
-        String key = "world/" + asset.getType().toLowerCase(Locale.ROOT) + "/" + id + "/" + UUID.randomUUID() + ".png";
+        String key = "world/" + asset.getType().toLowerCase(Locale.ROOT) + "/" + asset.getId() + "/" + UUID.randomUUID() + ".png";
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCompletion(int status) {

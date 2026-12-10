@@ -5,6 +5,7 @@ import {friendsChanged, groupNews, visitFriend} from '../api/friends';
 import type {Friend, FriendNews, FriendState} from '../api/friends';
 import FarmGradeIcon from './FarmGradeIcon';
 import FriendIcon from './FriendIcon';
+import Toast from './Toast';
 import type {ReactNode} from 'react';
 
 type Toy = {id: string; name: string; available: string; grade: string};
@@ -26,6 +27,7 @@ export default function Friends() {
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
     const [notice, setNotice] = useState('');
+    const [noticeVersion, setNoticeVersion] = useState(0);
     const [choice, setChoice] = useState<Choice | null>(null);
     const [toys, setToys] = useState<Toy[]>([]);
     const [toy, setToy] = useState('');
@@ -78,51 +80,85 @@ export default function Friends() {
             setChoice({kind:'gift',friend});
         });
     }
+    async function copyFriendCode() {
+        if (!state) return;
+        try {
+            await navigator.clipboard.writeText(state.code);
+            setError('');
+            setNotice('친구 코드를 복사 했어요');
+        } catch {
+            setNotice('');
+            setError('복사하지 못했어요. 코드를 선택해 복사해주세요.');
+        }
+        setNoticeVersion(value => value + 1);
+    }
     const friendIds = new Set(state?.friends.map(f=>f.id));
     return <section className="friends-page">
-        <div className="shelter-tabs" role="tablist" aria-label="친구 메뉴">
-            <button role="tab" aria-selected={tab==='friends'} onClick={()=>setTab('friends')}>친구 {state?.friends.length ?? 0}/30</button>
-            <button role="tab" aria-selected={tab==='news'} onClick={()=>setTab('news')}>받은 소식 {state?.unread && <span className="friend-dot" aria-label="새 소식"/>}</button>
+        <div className="inventory-categories" role="tablist" aria-label="친구 메뉴">
+            <button className="secondary" role="tab" aria-selected={tab==='friends'} onClick={()=>setTab('friends')}>친구 {state?.friends.length ?? 0}/30</button>
+            <button className="secondary" role="tab" aria-selected={tab==='news'} onClick={()=>setTab('news')}>받은 소식 {state?.unread && <span className="friend-dot" aria-label="새 소식"/>}</button>
         </div>
-        {error && <p role="alert" className="friend-error">{error} <button className="text-button" onClick={()=>void refresh()}>다시 확인</button></p>}
-        {notice && <p role="status" className="friend-notice">{notice}</p>}
+        <Toast key={noticeVersion} message={choice ? '' : error || notice}
+               action={error && !state ? {label: '다시 확인', onClick: () => {setError(''); void refresh();}} : undefined}/>
         {!state ? <p>친구 목록을 불러오고 있어요.</p> : tab==='friends' ? <>
             <div className="friend-code-panel">
-                <div><span>내 친구 코드</span><strong>{state.code}</strong><button className="secondary" onClick={()=>void navigator.clipboard.writeText(state.code).then(()=>setNotice('친구 코드를 복사했어요.')).catch(()=>setError('복사하지 못했어요. 코드를 선택해 복사해주세요.'))}>복사</button></div>
-                <form onSubmit={e=>{e.preventDefault(); void run(async()=>{await auth('friend-request',{code}); setCode(''); setNotice('친구 요청을 보냈어요.');});}}>
-                    <label className="sr-only" htmlFor="friend-code">상대 친구 코드</label><input id="friend-code" value={code} maxLength={16} placeholder="친구 코드 16자리" autoComplete="off" disabled={busy} onChange={e=>setCode(e.target.value)}/>
-                    <button className="primary" disabled={busy || code.trim().length!==16 || state.friends.length>=30}>친구 요청</button>
+                <div><span>나의 친구 코드</span><div className="friend-code-value"><strong>{state.code}</strong><button className="friend-code-copy" aria-label="친구 코드 복사" title="친구 코드 복사" onClick={()=>void copyFriendCode()}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h4"/></svg></button></div></div>
+                <form onSubmit={e=>{
+                    e.preventDefault();
+                    if (busy) return;
+                    setNoticeVersion(value => value + 1);
+                    setNotice('');
+                    const friendCode = code.trim();
+                    if (!/^[A-Za-z0-9]{16}$/.test(friendCode)) {
+                        setError('친구 코드 16자리를 입력해주세요.');
+                        return;
+                    }
+                    if (state.friends.length >= 30) {
+                        setError('친구는 최대 30명까지 추가할 수 있어요.');
+                        return;
+                    }
+                    void run(async()=>{await auth('friend-request',{code: friendCode}); setCode(''); setNotice('친구 요청을 보냈어요.');});
+                }}>
+                    <label className="sr-only" htmlFor="friend-code">상대 친구 코드</label><input id="friend-code" value={code} placeholder="친구 코드 16자리" autoComplete="off" disabled={busy} onChange={e=>{setCode(e.target.value.trim()); setError('');}}/>
+                    <button type="submit" className="primary" disabled={busy}>친구 요청</button>
                 </form>
             </div>
-            {state.requests.length>0 && <section className="friend-requests" aria-label="친구 요청"><h2>친구 요청</h2>{state.requests.map(r=><div key={r.id} className="friend-request"><strong>{r.nickname}</strong><span>{r.incoming?'친구가 되고 싶어요':'수락을 기다리고 있어요'}</span>{r.incoming ? <><button className="primary" disabled={busy || !r.available || state.friends.length>=30} onClick={()=>void run(()=>action('friend-accept',r.id))}>수락</button><button className="secondary" disabled={busy} onClick={()=>void run(()=>action('friend-decline',r.id))}>거절</button></> : <button className="secondary" disabled={busy} onClick={()=>void run(()=>action('friend-remove',r.id))}>요청 취소</button>}</div>)}</section>}
-            <p className="friend-help">인사는 서로 +10P · 하트가 뜬 친구 동물을 돌보면 +10P · 매일 오전 9시 초기화</p>
             <div className="friend-list" aria-label="친구 목록">
-                {state.friends.length===0 && <div className="friend-empty">친구 코드로 친구를 추가해보세요.<br/>서로 인사를 나누고 농장에 놀러 갈 수 있어요.</div>}
-                {state.friends.map(f=><div className="friend-row" key={f.id}>
-                    <FarmGradeIcon grade={f.grade}/><div className="friend-name"><strong>{f.nickname}</strong><small>{f.available ? `${f.farmName} 농장` : '현재 이용할 수 없는 농장이에요'}</small></div>
+                {state.requests.map(r=><div className="friend-row friend-request-row" key={r.id}>
+                    <FarmGradeIcon grade={r.grade}/><div className="friend-name"><strong>{r.farmName} 농장</strong></div>
                     <div className="friend-actions">
-                        <button className="friend-icon-button" aria-label={f.greeted?'오늘 인사 완료':`${f.nickname}님에게 인사 · 함께 +10P`} title={f.greeted?'오늘 인사를 보냈어요':'인사하기 · 서로 +10P'} disabled={busy || !f.available || f.greeted} onClick={()=>void run(async()=>{await action('friend-greet',f.id); setNotice('인사를 보냈어요. 서로 10포인트를 받았어요.');})}><FriendIcon kind="greet"/>{f.greeted && <span className="friend-done">✓</span>}</button>
-                        <button className="friend-icon-button" aria-label={`${f.nickname}님에게 선물하기`} title={f.gifted?'오늘 이 친구에게 선물을 보냈어요':f.giftFull?'친구가 받을 수 있는 선물이 가득 찼어요':'장난감 선물하기'} disabled={busy || !f.available || f.gifted || f.giftFull} onClick={()=>void openGift(f)}><FriendIcon kind="gift"/></button>
-                        <button className="friend-icon-button" aria-label={`${f.nickname}님 농장 방문`} title="농장 방문" disabled={busy || !f.available} onClick={()=>void run(()=>visitFriend(f.id))}><FriendIcon kind="visit"/></button>
-                        <button className="friend-icon-button friend-remove" aria-label={`${f.nickname}님 친구 삭제`} title="친구 삭제" disabled={busy} onClick={()=>setChoice({kind:'remove',friend:f})}><FriendIcon kind="remove"/></button>
+                        {r.incoming ? <>
+                            <button className="primary" disabled={busy || !r.available || state.friends.length>=30} onClick={()=>void run(()=>action('friend-accept',r.id))}>수락</button>
+                            <button className="secondary" disabled={busy} onClick={()=>void run(()=>action('friend-decline',r.id))}>거절</button>
+                        </> : <button className="secondary" disabled={busy} onClick={()=>void run(()=>action('friend-remove',r.id))}>요청 취소</button>}
+                    </div>
+                </div>)}
+                {state.friends.length===0 && state.requests.length===0 && <div className="friend-empty">친구 코드로 친구를 추가해보세요.<br/>서로 인사를 나누고 농장에 놀러 갈 수 있어요.</div>}
+                {state.friends.map(f=><div className="friend-row" key={f.id}>
+                    <FarmGradeIcon grade={f.grade}/><div className="friend-name"><strong>{f.farmName} 농장</strong></div>
+                    <div className="friend-actions">
+                        <button className="friend-icon-button" aria-label={f.greeted?'오늘 인사 완료':`${f.farmName} 농장에 인사 · 함께 +10P`} title={f.greeted?'오늘 인사를 보냈어요':'인사하기 · 서로 +10P'} disabled={busy || !f.available || f.greeted} onClick={()=>void run(async()=>{await action('friend-greet',f.id); setNotice('인사를 보냈어요. 서로 10포인트를 받았어요.');})}><FriendIcon kind="greet"/>{f.greeted && <span className="friend-done">✓</span>}</button>
+                        <button className="friend-icon-button" aria-label={`${f.farmName} 농장에 선물하기`} title={f.gifted?'오늘 이 친구에게 선물을 보냈어요':f.giftFull?'친구가 받을 수 있는 선물이 가득 찼어요':'장난감 선물하기'} disabled={busy || !f.available || f.gifted || f.giftFull} onClick={()=>void openGift(f)}><FriendIcon kind="gift"/></button>
+                        <button className="friend-icon-button" aria-label={`${f.farmName} 농장 방문`} title="농장 방문" disabled={busy || !f.available} onClick={()=>void run(()=>visitFriend(f.id))}><FriendIcon kind="visit"/></button>
+                        <button className="friend-icon-button friend-remove" aria-label={`${f.farmName} 농장 친구 삭제`} title="친구 삭제" disabled={busy} onClick={()=>setChoice({kind:'remove',friend:f})}><FriendIcon kind="remove"/></button>
                     </div>
                 </div>)}
             </div>
         </> : <div className="friend-news" aria-label="받은 소식">
-            <p className="friend-help">최근 30일 소식을 보여드려요. 받지 않은 선물 상자는 계속 남아 있어요.</p>
+            <p className="friend-help">최근 30일 소식을 보여드려요.</p>
             {news.length===0 && <div className="friend-empty">아직 받은 소식이 없어요.</div>}
             {groupNews(news).map(rows=><article className="friend-news-row" key={rows[0].id}>
-                <div><strong>{rows[0].nickname}</strong>{rows.map(n=><p key={n.id}>{n.kind==='GREET'?`인사를 보냈어요 · +${n.amount}P`:n.kind==='PET'?`${n.animalName ?? '동물'}를 쓰다듬었어요 · 친밀도 +${n.amount}`:'장난감 선물을 보냈어요'}</p>)}<time dateTime={rows[0].createdAt}>{new Date(rows[0].createdAt).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})}</time></div>
+                <div><strong>{rows[0].farmName ? `${rows[0].farmName} 농장` : rows[0].actorId ? '농장 없음' : '탈퇴한 농장'}</strong>{rows.map(n=><p key={n.id}>{n.kind==='GREET'?`인사를 보냈어요 · +${n.amount}P`:n.kind==='PET'?`${n.animalName ?? '동물'}를 쓰다듬었어요 · 친밀도 +${n.amount}`:'장난감 선물을 보냈어요'}</p>)}<time dateTime={rows[0].createdAt}>{new Date(rows[0].createdAt).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})}</time></div>
                 <div className="friend-news-actions">{rows.some(n=>n.kind==='GIFT'&&n.pendingGift) && <button className="primary" disabled={busy} onClick={()=>void run(async()=>{if(window.desktop) await window.desktop.openFarm(); else window.location.href='/?view=farm';})}>선물 확인</button>}
                     {rows[0].actorId && friendIds.has(rows[0].actorId) && <button className="secondary" disabled={busy} onClick={()=>void run(()=>visitFriend(rows[0].actorId!))}>농장 방문</button>}</div>
             </article>)}
         </div>}
         {choice && <Dialog title={choice.kind==='gift'?'장난감 선물하기':'친구 삭제'} busy={busy} close={()=>setChoice(null)}>
-            {choice.kind==='gift' ? <><p><strong>{choice.friend.nickname}</strong>님에게 장난감 1개를 보내요.<br/>보내는 즉시 내 가방에서 빠져요.</p>
+            {choice.kind==='gift' ? <><p><strong>{choice.friend.farmName} 농장</strong>에 장난감 1개를 보내요.<br/>보내는 즉시 내 가방에서 빠져요.</p>
                 <label htmlFor="friend-toy">사용하지 않는 장난감</label><select id="friend-toy" value={toy} disabled={busy} onChange={e=>{setToy(e.target.value); requestId.current=crypto.randomUUID();}}>{toys.map(t=><option key={t.id} value={t.id}>{t.name} · {t.available}개</option>)}</select>
                 {toys.length===0 && <p>선물할 수 있는 장난감이 없어요.</p>}
-            </> : <p><strong>{choice.friend.nickname}</strong>님과 친구를 해제할까요?<br/>이미 보낸 선물과 받은 보상은 유지돼요.</p>}
-            {error && <p className="friend-error" role="alert">{error}</p>}
+            </> : <p><strong>{choice.friend.farmName} 농장</strong>과 친구를 끊을까요?</p>}
+            <Toast message={error}/>
             <div className="withdraw-actions"><button className="secondary" disabled={busy} onClick={()=>setChoice(null)}>취소</button><button className="primary" disabled={busy || (choice.kind==='gift' && (!toy || Boolean(state?.friends.find(f=>f.id===choice.friend.id)?.giftFull) || Boolean(state?.friends.find(f=>f.id===choice.friend.id)?.gifted)))} onClick={()=>void run(async()=>{
                 if(choice.kind==='gift') { await auth('friend-send',{id:choice.friend.id,itemId:toy,requestId:requestId.current}); setNotice('선물을 보냈어요. 친구 농장에 상자가 도착했어요.'); }
                 else { await action('friend-remove',choice.friend.id); setNotice('친구를 삭제했어요.'); }

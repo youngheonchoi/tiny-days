@@ -12,7 +12,7 @@ public class FriendMapper {
     public FriendMapper(JdbcTemplate jdbc) { this.jdbc = jdbc; }
     public record Relation(UUID otherId, UUID requesterId, boolean accepted) {}
     public record Gift(UUID id, UUID recipientId, UUID senderId, UUID itemId, double position, Instant collectedAt) {}
-    public record News(UUID id, UUID actorId, String nickname, String kind, String animalName, int amount,
+    public record News(UUID id, UUID actorId, String farmName, String kind, String animalName, int amount,
                        UUID giftId, boolean pendingGift, Instant createdAt, boolean unread) {}
     public String code(UUID member) {
         var codes = jdbc.queryForList("select code from mb_friend_code where member_id=?", String.class, member);
@@ -61,8 +61,8 @@ public class FriendMapper {
         jdbc.update("insert into mb_friend_news(friend_news_id,recipient_id,actor_id,kind,animal_name,amount,gift_id,reg_dtm) values(?,?,?,?,?,?,?,?)",UUID.randomUUID(),recipient,actor,kind,animalName,amount,gift,Timestamp.from(now));
     }
     public List<News> news(UUID recipient, Instant now) {
-        return jdbc.query("select n.*,m.nickname,g.collected_dtm from mb_friend_news n left join mb_member m on m.member_id=n.actor_id left join gm_friend_gift g on g.friend_gift_id=n.gift_id where n.recipient_id=? and n.reg_dtm>? order by n.reg_dtm desc,n.friend_news_id",
-            (r,n)->new News(r.getObject("friend_news_id",UUID.class),r.getObject("actor_id",UUID.class),r.getString("nickname")==null?"탈퇴한 사용자":r.getString("nickname"),r.getString("kind"),r.getString("animal_name"),r.getInt("amount"),r.getObject("gift_id",UUID.class),r.getObject("gift_id")!=null&&r.getTimestamp("collected_dtm")==null,r.getTimestamp("reg_dtm").toInstant(),r.getTimestamp("read_dtm")==null),recipient,Timestamp.from(now.minusSeconds(30*86400L)));
+        return jdbc.query("select n.*,f.name as farm_name,g.collected_dtm from mb_friend_news n left join gm_farm f on f.member_id=n.actor_id left join gm_friend_gift g on g.friend_gift_id=n.gift_id where n.recipient_id=? and n.reg_dtm>? order by n.reg_dtm desc,n.friend_news_id",
+            (r,n)->new News(r.getObject("friend_news_id",UUID.class),r.getObject("actor_id",UUID.class),r.getString("farm_name"),r.getString("kind"),r.getString("animal_name"),r.getInt("amount"),r.getObject("gift_id",UUID.class),r.getObject("gift_id")!=null&&r.getTimestamp("collected_dtm")==null,r.getTimestamp("reg_dtm").toInstant(),r.getTimestamp("read_dtm")==null),recipient,Timestamp.from(now.minusSeconds(30*86400L)));
     }
     public boolean unread(UUID recipient, Instant now) {
         return jdbc.queryForObject("select count(*) from mb_friend_news where recipient_id=? and read_dtm is null and reg_dtm>?",Integer.class,recipient,Timestamp.from(now.minusSeconds(30*86400L)))>0;

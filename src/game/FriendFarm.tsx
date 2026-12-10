@@ -10,6 +10,7 @@ import DecorationSprite from './DecorationSprite';
 import FarmAnimalSprite from './FarmAnimalSprite';
 import Toast from '../ui/Toast';
 import FarmViewport, {FARM_WIDTH} from './FarmViewport';
+import useFarmWindowControls from './useFarmWindowControls';
 
 export default function FriendFarm({id,onHome}: {id: string; onHome: () => void}) {
     const [visit,setVisit]=useState<FriendVisit | null>(null), [error,setError]=useState(''), [notice,setNotice]=useState('');
@@ -18,6 +19,7 @@ export default function FriendFarm({id,onHome}: {id: string; onHome: () => void}
     const [clock,setClock]=useState(performance.now());
     const [received,setReceived]=useState(performance.now());
     const [busy,setBusy]=useState(false);
+    const controls=useFarmWindowControls(setError);
     const mutating=useRef(false), alive=useRef(true), sequence=useRef(0);
     const host=useRef<HTMLDivElement>(null), animalHost=useRef<HTMLDivElement>(null);
     const refresh=useCallback(async()=>{
@@ -51,7 +53,7 @@ export default function FriendFarm({id,onHome}: {id: string; onHome: () => void}
     },[]);
     const floorHeight=visit?.floor?.imageDataUrl ? visit.floor.frameHeight || 0 : 0;
     const visible=visit?.animals.filter(a=>a.sprite?.imageDataUrl) ?? [];
-    return <div className="farm-shell friend-farm">
+    return <div className="farm-shell friend-farm" data-adjusting={controls.adjusting}>
         <div className="game-host" ref={host}/>
         <FarmViewport>
         {visit?.floor?.imageDataUrl && <FarmFloor tile={visit.floor}/>}
@@ -78,12 +80,10 @@ export default function FriendFarm({id,onHome}: {id: string; onHome: () => void}
             })}
         </div>
         </FarmViewport>
-        <aside className="farm-menu friend-visit-menu" data-farm-control onPointerEnter={()=>window.desktop?.setClickThrough(false)} onPointerLeave={()=>window.desktop?.setClickThrough(true)} onFocusCapture={()=>window.desktop?.setClickThrough(false)}>
-            <span>{visit ? `${visit.nickname}님의 ${visit.farmName} 농장` : error?'방문할 수 없는 농장':'농장을 불러오는 중…'}</span>
-            <small>{visit?.petted?'오늘 이 농장에서 돌봄을 마쳤어요':busy?'쓰다듬는 중…':'하트가 뜬 동물 한 마리를 쓰다듬어 주세요 · +10P'}</small>
+        <aside className="farm-menu friend-visit-menu" aria-label="농장 메뉴" data-farm-control onPointerEnter={controls.enableControl} onPointerLeave={controls.leaveControl} onFocusCapture={controls.enableControl}>
             <button onClick={onHome} disabled={busy}>내 농장으로</button>
-            <button onClick={()=>void refresh()} disabled={busy}>새로고침</button>
         </aside>
+        {controls.handles}
         <Toast message={error || notice}/>
     </div>;
 }

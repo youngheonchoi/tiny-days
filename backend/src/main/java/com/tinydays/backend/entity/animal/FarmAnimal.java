@@ -39,15 +39,26 @@ public class FarmAnimal {
     @Column(name = "walk_end_dtm")
     private Instant walkEndsAt;
 
+    @Column(name = "walk_fullness_cost")
+    private Integer walkFullnessCost;
+    @Column(name = "walk_intimacy_gain")
+    private Integer walkIntimacyGain;
+
     public Instant getWalkEndsAt() { return walkEndsAt; }
 
     public boolean isWalking(Instant now) { return walkEndsAt != null && now.isBefore(walkEndsAt); }
 
-    public void startWalk(Instant now) {
+    public void startWalk(Instant now, int fullnessCost, int intimacyGain, int durationMinutes) {
+        if (fullnessCost < 0 || fullnessCost > 100 || intimacyGain < 0 || intimacyGain > 100)
+            throw new IllegalArgumentException("산책 보상 설정을 확인해주세요.");
+        if (durationMinutes < 1 || durationMinutes > 1440)
+            throw new IllegalArgumentException("산책 소요 시간을 확인해주세요.");
         if (isWalking(now) || sheltered || health != 100 || fullness < 30)
             throw new IllegalStateException("산책 출발 조건을 확인해주세요.");
         checkedAt = now;
-        walkEndsAt = now.plusSeconds(3600);
+        walkEndsAt = now.plusSeconds(durationMinutes * 60L);
+        walkFullnessCost = fullnessCost;
+        walkIntimacyGain = intimacyGain;
     }
 
     protected FarmAnimal() {
@@ -143,10 +154,12 @@ public class FarmAnimal {
     private void advanceFullness(Instant now) {
         if (walkEndsAt != null) {
             if (now.isBefore(walkEndsAt)) return;
-            fullness = Math.max(0, fullness - 30);
-            intimacy = Math.min(100, intimacy + 5);
+            fullness = Math.max(0, fullness - walkFullnessCost);
+            intimacy = Math.min(100, intimacy + walkIntimacyGain);
             checkedAt = walkEndsAt;
             walkEndsAt = null;
+            walkFullnessCost = null;
+            walkIntimacyGain = null;
         }
         long hours = java.time.Duration.between(checkedAt, now).toHours();
         if (hours <= 0) return;

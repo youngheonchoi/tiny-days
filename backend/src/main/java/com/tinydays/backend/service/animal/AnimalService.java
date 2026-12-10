@@ -88,10 +88,9 @@ public class AnimalService {
 
     @Transactional
     public UUID create(Map<String, String> form) {
-        String code = FormValues.text(form, "code", "동물 코드", 2, 50).toLowerCase(Locale.ROOT);
-        if (!code.matches("[a-z][a-z0-9_-]{1,49}"))
-            throw new IllegalArgumentException("동물 코드는 영문 소문자로 시작하고 영문·숫자·밑줄·하이픈만 사용할 수 있습니다.");
-        if (animals.existsByCode(code)) throw new IllegalArgumentException("이미 사용 중인 동물 코드입니다.");
+        String code;
+        do { code = "animal_" + UUID.randomUUID().toString().replace("-", ""); }
+        while (animals.existsByCode(code));
         var animal = new Animal(code, FormValues.text(form, "name", "이름", 1, 80),
                 FormValues.text(form, "description", "설명", 0, 1000), "true".equals(form.get("active")));
         animal.configureCare(FormValues.number(formWithDefault(form, "carePoints", "0"), "carePoints", "돌봄 보상", 0, 1000000));
@@ -102,6 +101,57 @@ public class AnimalService {
         var copy = new HashMap<>(form);
         copy.putIfAbsent(key, value);
         return copy;
+    }
+
+    private record BulkAnimal(String name, Map<String,Object> image, AnimalAnimationJson.Layout layout, int weight) {}
+
+    @Transactional
+    public int createBulk(UUID parentId, Map<String,String> form, List<MultipartFile> files) {
+        if (parentId != null) {
+            var parent=animals.lockById(parentId).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));
+            if (parent.getParentAnimalId()!=null) throw new IllegalArgumentException("기본 동물 아래에만 성장 동물을 등록할 수 있습니다.");
+        }
+        if (files==null || files.isEmpty() || files.size()>100)
+            throw new IllegalArgumentException("PNG·JSON을 최대 50쌍 선택해주세요.");
+        if (files.stream().mapToLong(MultipartFile::getSize).sum()>PngSpriteValidator.MAX_BYTES)
+            throw new IllegalArgumentException("선택한 파일의 전체 용량은 8MB 이하여야 합니다.");
+        int carePoints=parentId==null ? FormValues.number(formWithDefault(form,"carePoints","0"),"carePoints","돌봄 보상",0,1000000) : 0;
+        var pairs=new LinkedHashMap<String,Map<String,MultipartFile>>();
+        for (var file:files) {
+            String filename=Optional.ofNullable(file.getOriginalFilename()).orElse("");
+            int dot=filename.lastIndexOf('.');
+            if (dot<1 || filename.contains("/") || filename.contains("\\"))
+                throw new IllegalArgumentException("경로 없는 PNG·JSON 파일을 선택해주세요.");
+            String extension=filename.substring(dot+1).toLowerCase(Locale.ROOT);
+            if (!List.of("png","json").contains(extension)) throw new IllegalArgumentException("PNG·JSON 파일만 선택해주세요.");
+            String name=FormValues.text(Map.of("name",filename.substring(0,dot)),"name","파일명",1,80);
+            var pair=pairs.computeIfAbsent(name,key->new HashMap<>());
+            if (pair.putIfAbsent(extension,file)!=null) throw new IllegalArgumentException(name+": 같은 종류의 파일을 두 번 선택할 수 없어요.");
+        }
+        if (pairs.size()>50) throw new IllegalArgumentException("동물은 한 번에 최대 50종까지 등록할 수 있어요.");
+        var uploads=new ArrayList<BulkAnimal>();
+        long totalBytes=0;
+        // Pair and validate every file before creating any shared catalog or object.
+        for (var entry:pairs.entrySet()) {
+            String name=entry.getKey(); var pair=entry.getValue();
+            if (!pair.containsKey("png") || !pair.containsKey("json"))
+                throw new IllegalArgumentException(name+": 같은 이름의 PNG와 JSON을 함께 선택해주세요.");
+            try {
+                int chance=parentId==null ? 0 : weight(Map.of("probability",form.getOrDefault("probability_"+name,"")),0);
+                var layout=animationJson.parse(pair.get("json"),pair.get("png"));
+                var image=validator.validate(pair.get("png"),layout.width(),layout.height(),1);
+                layout.validateImage((int)image.get("width"),(int)image.get("height"));
+                totalBytes+=((byte[])image.get("bytes")).length+pair.get("json").getSize();
+                if (totalBytes>PngSpriteValidator.MAX_BYTES) throw new IllegalArgumentException("변환된 파일의 전체 용량은 8MB 이하여야 합니다.");
+                uploads.add(new BulkAnimal(name,image,layout,chance));
+            } catch (IllegalArgumentException e) { throw new IllegalArgumentException(name+": "+e.getMessage()); }
+        }
+        for (var upload:uploads) {
+            var id=create(Map.of("name",upload.name(),"active",Boolean.toString("true".equals(form.get("active"))),"carePoints",Integer.toString(carePoints)));
+            if (parentId!=null) get(id).configureEvolution(parentId,upload.weight());
+            storeAsset(id,AnimalAction.SHEET,upload.image(),upload.layout().width(),upload.layout().height(),1,1,upload.layout().json());
+        }
+        return uploads.size();
     }
 
     @Transactional

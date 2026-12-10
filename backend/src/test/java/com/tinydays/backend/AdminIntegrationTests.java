@@ -45,6 +45,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -346,22 +347,58 @@ class AdminIntegrationTests {
     @Test void createsSearchesAndUpdatesAnimalWithoutDto() throws Exception {
         mvc.perform(get("/admin/animals/new").with(user(LOGIN).roles("ADMIN"))).andExpect(status().isOk());
         var result = mvc.perform(post("/admin/animals").with(user(LOGIN).roles("ADMIN")).with(csrf())
-            .param("code", "quokka").param("name", "쿼카").param("description", "작은 쿼카").param("active", "true"))
+            .param("name", "쿼카").param("description", "작은 쿼카").param("active", "true"))
             .andExpect(status().is3xxRedirection()).andReturn();
         var animal = animals.findAll().getFirst();
         mvc.perform(get(result.getResponse().getRedirectedUrl()).with(user(LOGIN).roles("ADMIN")))
             .andExpect(status().isOk()).andExpect(content().string(containsString("PNG + JSON 통합 시트 등록 / 교체")));
         mvc.perform(get("/admin/animals").param("keyword", "쿼카").with(user(LOGIN).roles("ADMIN")))
-            .andExpect(status().isOk()).andExpect(content().string(containsString("quokka")));
+            .andExpect(status().isOk()).andExpect(content().string(containsString(animal.getCode())));
         mvc.perform(post("/admin/animals/" + animal.getId()).with(user(LOGIN).roles("ADMIN")).with(csrf())
             .param("name", "쿼카 수정").param("description", "").param("version", Long.toString(animal.getVersion())))
             .andExpect(status().is3xxRedirection());
         assertThat(service.get(animal.getId()).getName()).isEqualTo("쿼카 수정");
         assertThat(service.get(animal.getId()).isActive()).isFalse();
         mvc.perform(post("/admin/animals").with(user(LOGIN).roles("ADMIN")).with(csrf()).param("code", "quokka").param("name", "중복"))
-            .andExpect(status().isOk()).andExpect(content().string(containsString("이미 사용 중인 동물 코드")));
+            .andExpect(status().is3xxRedirection());
+        assertThat(animals.findAll()).extracting(Animal::getCode).doesNotHaveDuplicates();
+        assertThat(service.get(animal.getId()).getCode()).isEqualTo(animal.getCode());
     }
 
+    @Test void allFiveCatalogFormsGenerateCodesAndPreserveLegacyCodesOnUpdate() throws Exception {
+        mvc.perform(get("/admin/animals/new").with(user(LOGIN).roles("ADMIN")))
+            .andExpect(status().isOk()).andExpect(content().string(org.hamcrest.Matchers.not(containsString("name=\"code\""))));
+        mvc.perform(post("/admin/animals").with(user(LOGIN).roles("ADMIN")).with(csrf()).param("name","기본동물"))
+            .andExpect(status().is3xxRedirection());
+        var parent=animals.findAll().getFirst();
+        mvc.perform(post("/admin/animals/"+parent.getId()+"/children").with(user(LOGIN).roles("ADMIN")).with(csrf())
+            .param("name","성장동물").param("probability","100"))
+            .andExpect(status().is3xxRedirection()).andExpect(flash().attributeExists("message"));
+        mvc.perform(get("/admin/animals/"+parent.getId()).with(user(LOGIN).roles("ADMIN")))
+            .andExpect(status().isOk()).andExpect(content().string(org.hamcrest.Matchers.not(containsString("name=\"code\""))));
+        service.create(Map.of("name","같은이름","code",parent.getCode()));
+        assertThat(animals.findAll()).hasSize(3).extracting(Animal::getCode).doesNotHaveDuplicates()
+            .allSatisfy(code->assertThat(code).matches("animal_[a-f0-9]{32}"));
+        jdbc.update("update gm_animal set code=? where animal_id=?","legacy_animal",parent.getId());
+        service.update(parent.getId(),Map.of("name","수정동물","version",Long.toString(parent.getVersion()),"code","ignored"));
+        assertThat(service.get(parent.getId()).getCode()).isEqualTo("legacy_animal");
+        for(var section:List.of("structures","maps","toys")) {
+            var base="/admin/"+section;
+            mvc.perform(get(base+"/new").with(user(LOGIN).roles("ADMIN")))
+                .andExpect(status().isOk()).andExpect(content().string(org.hamcrest.Matchers.not(containsString("name=\"code\""))));
+            mvc.perform(post(base).with(user(LOGIN).roles("ADMIN")).with(csrf()).param("name","새아이템"))
+                .andExpect(status().is3xxRedirection());
+            var item=worldAssets.findAll().stream().filter(a->a.getType().equals(WorldAssetService.typeFor(section))).findFirst().orElseThrow();
+            assertThat(item.getCode()).matches(WorldAssetService.typeFor(section).toLowerCase(Locale.ROOT)+"_[a-f0-9]{32}");
+            var second=worldService.create(section,Map.of("name","새아이템","code",item.getCode()));
+            assertThat(worldService.get(section,second).getCode()).isNotEqualTo(item.getCode());
+            jdbc.update("update gm_item set code=? where item_id=?","legacy_"+section,item.getId());
+            worldService.update(section,item.getId(),Map.of("name","수정아이템","version",Long.toString(item.getVersion()),"code","ignored"));
+            assertThat(worldService.get(section,item.getId()).getCode()).isEqualTo("legacy_"+section);
+            mvc.perform(get(base+"/"+item.getId()).with(user(LOGIN).roles("ADMIN")))
+                .andExpect(status().isOk()).andExpect(content().string(org.hamcrest.Matchers.not(containsString("name=\"code\""))));
+        }
+    }
     @Test void uploadsPreviewsReplacesAndDeletesSprites() throws Exception {
         UUID animalId = createAnimal("quokka");
         upload(animalId, png(), "4").andExpect(status().is3xxRedirection());
@@ -393,6 +430,94 @@ class AdminIntegrationTests {
         verifyNoInteractions(storage);
     }
 
+    private List<MultipartFile> animalPair(String name) throws Exception {
+        var output=new ByteArrayOutputStream();
+        ImageIO.write(new BufferedImage(384,240,BufferedImage.TYPE_INT_ARGB),"png",output);
+        String json;
+        try(var input=getClass().getResourceAsStream("/static/admin/templates/animal-spritesheet.json")) {
+            json=new String(input.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8).replace("rabbit.png",name+".png");
+        }
+        return List.of(new MockMultipartFile("files",name+".png","image/png",output.toByteArray()),
+            new MockMultipartFile("files",name+".json","application/json",json.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+    }
+    @Test void bulkAnimalsRegisterPairedSheetsAndMetadataWithoutOpeningEachDetail() throws Exception {
+        var first=animalPair("쿼카"); var second=animalPair("토끼");
+        mvc.perform(get("/admin/animals/bulk")).andExpect(status().is3xxRedirection());
+        mvc.perform(get("/admin/animals/bulk").with(user(LOGIN).roles("ADMIN"))).andExpect(status().isOk())
+            .andExpect(content().string(containsString("data-bulk-animals")));
+        mvc.perform(multipart("/admin/animals/bulk").file((MockMultipartFile)first.get(0)).file((MockMultipartFile)first.get(1))
+            .param("carePoints","17").with(user(LOGIN).roles("ADMIN"))).andExpect(status().isForbidden());
+        mvc.perform(multipart("/admin/animals/bulk").file((MockMultipartFile)second.get(1)).file((MockMultipartFile)first.get(0))
+            .file((MockMultipartFile)second.get(0)).file((MockMultipartFile)first.get(1))
+            .param("carePoints","17").param("active","true").with(user(LOGIN).roles("ADMIN")).with(csrf()))
+            .andExpect(redirectedUrl("/admin/animals")).andExpect(flash().attribute("message","2종 동물을 등록했어요."));
+        assertThat(animals.findAll()).hasSize(2).extracting(Animal::getName).containsExactlyInAnyOrder("쿼카","토끼");
+        assertThat(animals.findAll()).extracting(Animal::getCode).doesNotHaveDuplicates();
+        for(var animal:animals.findAll()) {
+            assertThat(animal.getParentAnimalId()).isNull(); assertThat(animal.getCarePoints()).isEqualTo(17);
+            assertThat(animal.isActive()).isTrue(); assertThat(animal.getCode()).startsWith("animal_");
+            var sheet=service.listAssets(animal.getId()).getFirst();
+            assertThat(sheet.getAction()).isEqualTo(AnimalAction.SHEET); assertThat(sheet.getFrameWidth()).isEqualTo(48);
+            assertThat(sheet.getAnimationJson()).contains(animal.getName()+".png");
+        }
+        mvc.perform(get("/admin/animals").with(user(LOGIN).roles("ADMIN"))).andExpect(status().isOk());
+    }
+    @Test void bulkGrowthAnimalsUsePerNameProbabilitiesAndTheSelectedRoot() throws Exception {
+        var root=service.create(Map.of("name","기본토끼","carePoints","25","active","true"));
+        var first=animalPair("분홍토끼"); var second=animalPair("검정토끼");
+        mvc.perform(get("/admin/animals/"+root+"/children/bulk").with(user(LOGIN).roles("ADMIN")))
+            .andExpect(status().isOk()).andExpect(content().string(containsString("data-children=\"true\"")));
+        mvc.perform(multipart("/admin/animals/"+root+"/children/bulk").file((MockMultipartFile)second.get(1))
+            .file((MockMultipartFile)first.get(0)).file((MockMultipartFile)second.get(0)).file((MockMultipartFile)first.get(1))
+            .param("probability_분홍토끼","33.33").param("probability_검정토끼","66.67").param("active","true")
+            .with(user(LOGIN).roles("ADMIN")).with(csrf()))
+            .andExpect(redirectedUrl("/admin/animals/"+root+"#children"));
+        assertThat(service.children(root)).hasSize(2);
+        for(var child:service.children(root)) {
+            assertThat(child.getEvolutionWeight()).isEqualTo(child.getName().equals("분홍토끼") ? 3333 : 6667);
+            assertThat(service.listAssets(child.getId())).hasSize(1);
+        }
+        assertThat(service.growthReady(root)).isTrue(); assertThat(service.get(root).getCarePoints()).isEqualTo(25);
+        var child=service.children(root).getFirst().getId();
+        mvc.perform(get("/admin/animals/"+child+"/children/bulk").with(user(LOGIN).roles("ADMIN"))).andExpect(status().isNotFound());
+        assertThatThrownBy(()->service.createBulk(child,Map.of(),first)).hasMessageContaining("기본 동물");
+    }
+    @Test void bulkAnimalPairingAndMetadataErrorsDoNotCreatePartialCatalogs() throws Exception {
+        var pair=animalPair("토끼"); var other=animalPair("쿼카");
+        assertThatThrownBy(()->service.createBulk(null,Map.of(),List.of())).hasMessageContaining("50쌍");
+        assertThatThrownBy(()->service.createBulk(null,Map.of(),List.of(pair.get(0)))).hasMessageContaining("함께 선택");
+        assertThatThrownBy(()->service.createBulk(null,Map.of(),List.of(pair.get(0),pair.get(1),pair.get(0)))).hasMessageContaining("두 번");
+        assertThatThrownBy(()->service.createBulk(null,Map.of(),List.of(pair.get(0),pair.get(1),other.get(0),
+            new MockMultipartFile("files","쿼카.json","application/json","{}".getBytes())))).hasMessageContaining("JSON");
+        assertThatThrownBy(()->service.createBulk(null,Map.of(),List.of(other.get(0),
+            new MockMultipartFile("files","쿼카.json","application/json",pair.get(1).getBytes())))).hasMessageContaining("image");
+        assertThat(animals.findAll()).isEmpty(); assertThat(assets.findAll()).isEmpty(); verifyNoInteractions(storage);
+        var root=service.create(Map.of("name","기본"));
+        for(var chance:List.of("","-1","101","0.001"))
+            assertThatThrownBy(()->service.createBulk(root,Map.of("probability_토끼",chance),pair)).hasMessageContaining("성장 확률");
+        assertThat(service.children(root)).isEmpty(); verifyNoInteractions(storage);
+    }
+    @Test void bulkAnimalStorageFailureRollsBackCatalogsAndCleansUploadedSheets() throws Exception {
+        var files=new ArrayList<MultipartFile>(animalPair("토끼")); files.addAll(animalPair("쿼카"));
+        var calls=new java.util.concurrent.atomic.AtomicInteger();
+        doAnswer(invocation->{if(calls.incrementAndGet()==2) throw new StorageException(); return null;})
+            .when(storage).upload(anyString(),any(byte[].class));
+        assertThatThrownBy(()->service.createBulk(null,Map.of(),files)).isInstanceOf(StorageException.class);
+        assertThat(animals.findAll()).isEmpty(); assertThat(assets.findAll()).isEmpty();
+        verify(storage,times(2)).delete(anyString());
+    }
+    @Test void bulkAnimalCatalogsAndSheetsSurviveWithdrawal() throws Exception {
+        var f=careFixture(); var pair=animalPair("공용쿼카");
+        service.createBulk(null,Map.of("active","true"),pair);
+        var catalog=animals.findAll().stream().filter(a->a.getName().equals("공용쿼카")).findFirst().orElseThrow();
+        service.createBulk(catalog.getId(),Map.of("active","true","probability_공용쿼카","100"),pair);
+        var child=service.children(catalog.getId()).getFirst();
+        var sheet=service.listAssets(catalog.getId()).getFirst(); var childSheet=service.listAssets(child.getId()).getFirst();
+        withdrawalService.withdraw(f.member(),"회원탈퇴");
+        assertThat(animals.findById(catalog.getId())).isPresent(); assertThat(animals.findById(child.getId())).isPresent();
+        assertThat(assets.findById(sheet.getId())).isPresent(); assertThat(assets.findById(childSheet.getId())).isPresent();
+        verify(storage,never()).delete(sheet.getObjectKey()); verify(storage,never()).delete(childSheet.getObjectKey());
+    }
     @Test void animalSheetsUploadPreviewDownloadReplaceAndPreserveOldFilesOnFailure() throws Exception {
         UUID id=createAnimal("rabbit_sheet");
         byte[] json;
@@ -780,9 +905,10 @@ class AdminIntegrationTests {
             mvc.perform(get(base + "/" + item.getId()).with(user(LOGIN).roles("ADMIN"))).andExpect(status().isOk())
                 .andExpect(content().string(containsString("PNG 에셋 등록 / 교체")));
             mvc.perform(get(base).param("keyword", "나무").with(user(LOGIN).roles("ADMIN")))
-                .andExpect(status().isOk()).andExpect(content().string(containsString("wooden_asset")));
+                .andExpect(status().isOk()).andExpect(content().string(containsString(item.getCode())));
             mvc.perform(post(base).with(user(LOGIN).roles("ADMIN")).with(csrf()).param("code", "wooden_asset").param("name", "중복"))
-                .andExpect(content().string(containsString("이미 사용 중인 코드")));
+                .andExpect(status().is3xxRedirection());
+            assertThat(worldAssets.findAll()).extracting(WorldAsset::getCode).doesNotHaveDuplicates();
             mvc.perform(post(base + "/" + item.getId()).with(user(LOGIN).roles("ADMIN")).with(csrf())
                 .param("name", "나무 수정").param("version", Long.toString(item.getVersion())))
                 .andExpect(status().is3xxRedirection());
@@ -797,6 +923,148 @@ class AdminIntegrationTests {
         }
     }
 
+    @Test void bulkTilesCreateNamesImagesAndCodesTogetherWithoutChangingTheDefault() throws Exception {
+        var originalDefault=defaultFloor();
+        mvc.perform(get("/admin/maps/bulk").with(user(LOGIN).roles("ADMIN"))).andExpect(status().isOk())
+            .andExpect(content().string(containsString("multiple"))).andExpect(content().string(containsString("bulk-asset-preview")));
+        mvc.perform(multipart("/admin/maps/bulk")
+            .file(new MockMultipartFile("files","C:\\fakepath\\잔디.png","image/png",png().getBytes()))
+            .file(new MockMultipartFile("files","돌길.PNG","image/png",png().getBytes()))
+            .param("price","120").param("active","true").with(user(LOGIN).roles("ADMIN")).with(csrf()))
+            .andExpect(redirectedUrl("/admin/maps")).andExpect(flash().attribute("message","2개 타일을 등록했어요."));
+        var items=worldAssets.findAll().stream().filter(a->!a.getId().equals(originalDefault)).toList();
+        assertThat(items).hasSize(2).extracting(WorldAsset::getName).containsExactlyInAnyOrder("잔디","돌길");
+        assertThat(items).extracting(WorldAsset::getCode).doesNotHaveDuplicates();
+        for(var item:items) {
+            assertThat(item.getType()).isEqualTo("MAP_TILE"); assertThat(item.getPrice()).isEqualTo(120);
+            assertThat(item.isActive()).isTrue(); assertThat(item.getObjectKey()).isNotBlank();
+            assertThat(item.getFrameWidth()).isEqualTo(64); assertThat(item.getFrameHeight()).isEqualTo(16);
+            assertThat(item.getFrameCount()).isEqualTo(1); assertThat(item.getFps()).isEqualTo(1);
+            assertThat(jdbc.queryForObject("select count(*) from gm_floor_object where item_id=?",Integer.class,item.getId())).isEqualTo(1);
+        }
+        assertThat(worldAssets.findByDefaultTileTrue().orElseThrow().getId()).isEqualTo(originalDefault);
+        mvc.perform(get("/admin/maps").with(user(LOGIN).roles("ADMIN"))).andExpect(status().isOk());
+    }
+    @Test void bulkTilesValidateTheEntireSelectionBeforeWritingAndRequireAdminCsrf() throws Exception {
+        var valid=new MockMultipartFile("files","잔디.png","image/png",png().getBytes());
+        mvc.perform(multipart("/admin/maps/bulk").file(valid).param("price","0").with(user(LOGIN).roles("ADMIN")))
+            .andExpect(status().isForbidden());
+        mvc.perform(get("/admin/maps/bulk")).andExpect(status().is3xxRedirection());
+        mvc.perform(get("/admin/foods/bulk").with(user(LOGIN).roles("ADMIN"))).andExpect(status().isNotFound());
+        var invalid=new MockMultipartFile("files","잘못된.png","image/png",new byte[]{1,2,3});
+        mvc.perform(multipart("/admin/maps/bulk").file(valid).file(invalid).param("price","0")
+            .with(user(LOGIN).roles("ADMIN")).with(csrf()))
+            .andExpect(status().isOk()).andExpect(content().string(containsString("data-admin-toast")));
+        assertThat(worldAssets.findAll()).isEmpty(); verify(storage,never()).upload(anyString(),any(byte[].class));
+        assertThatThrownBy(()->worldService.createBulk("maps",Map.of("price","0"),List.of())).hasMessageContaining("1~50");
+        assertThatThrownBy(()->worldService.createBulk("maps",Map.of("price","0"),Collections.nCopies(51,valid))).hasMessageContaining("1~50");
+        assertThatThrownBy(()->worldService.createBulk("maps",Map.of("price","-1"),List.of(valid))).hasMessageContaining("가격");
+    }
+    @Test void bulkTileStorageFailureRollsBackAllRowsAndCleansEveryAttemptedObject() throws Exception {
+        var calls=new java.util.concurrent.atomic.AtomicInteger();
+        doAnswer(invocation->{if(calls.incrementAndGet()==2) throw new StorageException(); return null;})
+            .when(storage).upload(anyString(),any(byte[].class));
+        var first=new MockMultipartFile("files","첫째.png","image/png",png().getBytes());
+        var second=new MockMultipartFile("files","둘째.png","image/png",png().getBytes());
+        assertThatThrownBy(()->worldService.createBulk("maps",Map.of("price","0"),List.of(first,second))).isInstanceOf(StorageException.class);
+        assertThat(worldAssets.findAll()).isEmpty();
+        assertThat(jdbc.queryForObject("select count(*) from gm_floor_object",Integer.class)).isZero();
+        verify(storage,times(2)).delete(anyString());
+    }
+    @Test void bulkTileCatalogAndImagesSurviveMemberWithdrawal() throws Exception {
+        var f=careFixture();
+        worldService.createBulk("maps",Map.of("price","0","active","true"),List.of(new MockMultipartFile("files","공용타일.png","image/png",png().getBytes())));
+        var tile=worldAssets.findAll().getFirst();
+        withdrawalService.withdraw(f.member(),"회원탈퇴");
+        assertThat(worldAssets.findById(tile.getId())).isPresent();
+        verify(storage,never()).delete(tile.getObjectKey());
+        assertThat(worldService.get("maps",tile.getId()).getCode()).isEqualTo(tile.getCode());
+    }
+    @Test void bulkStructuresRegisterImagesAndSharedSettingsAndSurviveWithdrawal() throws Exception {
+        var f=careFixture();
+        mvc.perform(get("/admin/structures").with(user(LOGIN).roles("ADMIN")))
+            .andExpect(status().isOk()).andExpect(content().string(containsString("/admin/structures/bulk")));
+        mvc.perform(get("/admin/structures/bulk").with(user(LOGIN).roles("ADMIN")))
+            .andExpect(status().isOk()).andExpect(content().string(containsString("구조물 여러 개 등록")));
+        mvc.perform(multipart("/admin/structures/bulk")
+            .file(new MockMultipartFile("files","가로등.png","image/png",png().getBytes()))
+            .file(new MockMultipartFile("files","표지판.png","image/png",png().getBytes()))
+            .param("price","250").param("active","true").with(user(LOGIN).roles("ADMIN")).with(csrf()))
+            .andExpect(redirectedUrl("/admin/structures")).andExpect(flash().attribute("message","2개 구조물을 등록했어요."));
+        var items=worldAssets.findAll();
+        assertThat(items).hasSize(2).extracting(WorldAsset::getName).containsExactlyInAnyOrder("가로등","표지판");
+        for(var item:items) {
+            assertThat(item.getType()).isEqualTo("STRUCTURE"); assertThat(item.getCode()).startsWith("structure_");
+            assertThat(item.getPrice()).isEqualTo(250); assertThat(item.isActive()).isTrue();
+            assertThat(item.getObjectKey()).startsWith("world/structure/");
+            assertThat(item.getFrameWidth()).isEqualTo(64); assertThat(item.getFrameHeight()).isEqualTo(16);
+            assertThat(item.getFrameCount()).isEqualTo(1); assertThat(item.getFps()).isEqualTo(1);
+            assertThat(jdbc.queryForObject("select count(*) from gm_decoration_object where item_id=?",Integer.class,item.getId())).isEqualTo(1);
+        }
+        assertThat(jdbc.queryForObject("select count(*) from gm_floor_object",Integer.class)).isZero();
+        withdrawalService.withdraw(f.member(),"회원탈퇴");
+        assertThat(worldAssets.findAll()).hasSize(2);
+        for(var item:items) verify(storage,never()).delete(item.getObjectKey());
+    }
+    @Test void bulkStructuresRollBackAllRowsAndObjectsIfAnUploadFails() throws Exception {
+        var calls=new java.util.concurrent.atomic.AtomicInteger();
+        doAnswer(invocation->{if(calls.incrementAndGet()==2) throw new StorageException(); return null;})
+            .when(storage).upload(anyString(),any(byte[].class));
+        mvc.perform(multipart("/admin/structures/bulk")
+            .file(new MockMultipartFile("files","가로등.png","image/png",png().getBytes()))
+            .file(new MockMultipartFile("files","표지판.png","image/png",png().getBytes()))
+            .param("price","0").with(user(LOGIN).roles("ADMIN")).with(csrf()))
+            .andExpect(status().isOk()).andExpect(content().string(containsString("data-admin-toast")));
+        assertThat(worldAssets.findAll()).isEmpty();
+        assertThat(jdbc.queryForObject("select count(*) from gm_decoration_object",Integer.class)).isZero();
+        verify(storage,times(2)).delete(anyString());
+    }
+    @Test void bulkToysSaveSharedGradeAndIntimacyWithImagesWithoutAShopPrice() throws Exception {
+        var f=careFixture();
+        mvc.perform(get("/admin/toys").with(user(LOGIN).roles("ADMIN"))).andExpect(status().isOk())
+            .andExpect(content().string(containsString("/admin/toys/bulk")));
+        mvc.perform(get("/admin/toys/bulk").with(user(LOGIN).roles("ADMIN"))).andExpect(status().isOk())
+            .andExpect(content().string(containsString("공통 등급")))
+            .andExpect(content().string(org.hamcrest.Matchers.not(containsString("name=\"price\""))));
+        mvc.perform(multipart("/admin/toys/bulk")
+            .file(new MockMultipartFile("files","공.png","image/png",png().getBytes()))
+            .file(new MockMultipartFile("files","인형.png","image/png",png().getBytes()))
+            .param("grade","희귀").param("intimacyGain","7").param("active","true").param("price","999")
+            .with(user(LOGIN).roles("ADMIN")).with(csrf()))
+            .andExpect(redirectedUrl("/admin/toys")).andExpect(flash().attribute("message","2개 장난감을 등록했어요."));
+        var items=worldAssets.findAll(); assertThat(items).hasSize(2);
+        assertThat(items).extracting(WorldAsset::getName).containsExactlyInAnyOrder("공","인형");
+        assertThat(items).extracting(WorldAsset::getCode).doesNotHaveDuplicates();
+        for(var item:items) {
+            assertThat(item.getType()).isEqualTo("TOY"); assertThat(item.getCode()).startsWith("toy_");
+            assertThat(item.getPrice()).isZero(); assertThat(item.isActive()).isTrue();
+            assertThat(item.getObjectKey()).startsWith("world/toy/");
+            assertThat(item.getFrameWidth()).isEqualTo(64); assertThat(item.getFrameHeight()).isEqualTo(16);
+            assertThat(worldService.toyDefinition(item)).containsEntry("grade","희귀").containsEntry("intimacyGain","7");
+        }
+        withdrawalService.withdraw(f.member(),"회원탈퇴");
+        assertThat(worldAssets.findAll()).hasSize(2);
+        for(var item:items) verify(storage,never()).delete(item.getObjectKey());
+    }
+    @Test void bulkToysValidateSettingsAndRollBackAllUploadsOnStorageFailure() throws Exception {
+        var first=new MockMultipartFile("files","공.png","image/png",png().getBytes());
+        var second=new MockMultipartFile("files","인형.png","image/png",png().getBytes());
+        mvc.perform(multipart("/admin/toys/bulk").file(first).with(user(LOGIN).roles("ADMIN")))
+            .andExpect(status().isForbidden());
+        assertThatThrownBy(()->worldService.createBulk("toys",Map.of("grade","전설"),List.of(first))).hasMessageContaining("등급");
+        for(var invalid:List.of("0","101","1.5",""))
+            assertThatThrownBy(()->worldService.createBulk("toys",Map.of("grade","일반","intimacyGain",invalid),List.of(first)))
+                .hasMessageContaining("친밀도");
+        verify(storage,never()).upload(anyString(),any(byte[].class));
+        var calls=new java.util.concurrent.atomic.AtomicInteger();
+        doAnswer(invocation->{if(calls.incrementAndGet()==2) throw new StorageException(); return null;})
+            .when(storage).upload(anyString(),any(byte[].class));
+        assertThatThrownBy(()->worldService.createBulk("toys",Map.of("grade","명품","intimacyGain","10"),List.of(first,second)))
+            .isInstanceOf(StorageException.class);
+        assertThat(worldAssets.findAll()).isEmpty();
+        assertThat(jdbc.queryForObject("select count(*) from gm_toy_item",Integer.class)).isZero();
+        verify(storage,times(2)).delete(anyString());
+    }
     @Test void worldSpritesUploadPreviewReplaceAndCleanUpOnDelete() throws Exception {
         for (String section : List.of("structures", "maps")) {
             UUID id = worldService.create(section, Map.of("code", "wood", "name", "나무", "active", "true"));
@@ -1123,7 +1391,7 @@ class AdminIntegrationTests {
         assertThat(tileInventory.findAllByFarmId(farm.getId())).hasSize(1);
         String token = clientAccounts.issueSession(memberId);
         mvc.perform(get("/api/client/farm/tiles").header("Authorization", "Bearer " + token))
-            .andExpect(status().isOk()).andExpect(jsonPath("$[0].code").value("green01"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$[0].code").value(worldService.get("maps",green).getCode()))
             .andExpect(jsonPath("$[0].category").value("FLOOR")).andExpect(jsonPath("$[0].equipped").value(true));
         UUID other = worldService.create("maps", Map.of("code", "other_floor", "name", "다른바닥", "active", "true"));
         byte[] bytes;
@@ -1299,7 +1567,7 @@ class AdminIntegrationTests {
 
 
     private UUID defaultFloor() throws Exception {
-        var existing=worldAssets.findByTypeAndCode("MAP_TILE","green01");
+        var existing=worldAssets.findByDefaultTileTrue();
         if(existing.isPresent()) return existing.get().getId();
         byte[] bytes;
         try(var input=getClass().getResourceAsStream("/static/admin/tiles/grass-line.png")){bytes=input.readAllBytes();}
@@ -1320,6 +1588,21 @@ class AdminIntegrationTests {
     }
     private void befriend(UUID a,UUID b) {
         friendService.request(a,friendService.state(b).code()); friendService.respond(b,a,true);
+    }
+    @Test void pendingFriendRequestsExposeTheOtherFarmsNameAndGrade() throws Exception {
+        var a=friendMember("요청자"); var b=friendMember("상대농장주");
+        jdbc.update("update gm_farm set name=?,grade=? where member_id=?","초록농장","TREE",b);
+        friendService.request(a,friendService.state(b).code());
+        mvc.perform(get("/api/client/friends").header("Authorization","Bearer "+clientAccounts.issueSession(a)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.requests[0].farmName").value("초록농장"))
+            .andExpect(jsonPath("$.requests[0].grade").value("TREE"))
+            .andExpect(jsonPath("$.requests[0].incoming").value(false));
+        var incoming=friendService.state(b).requests().getFirst();
+        assertThat(incoming.farmName()).isEqualTo("요청자");
+        assertThat(incoming.grade()).isEqualTo("SEED");
+        withdrawalService.withdraw(b,"회원탈퇴");
+        assertThat(friendService.state(a).requests()).isEmpty();
     }
     @Test void friendsRequireAuthenticationAndAcceptOnlyIncomingRequests() throws Exception {
         var a=friendMember("친구가"); var b=friendMember("친구나");
@@ -1475,6 +1758,21 @@ class AdminIntegrationTests {
             assertThat(friendService.status(b).gifts()).isEmpty();
             assertThat(jdbc.queryForObject("select count(*) from mb_friend_daily",Integer.class)).isZero();
         } finally {jdbc.execute("alter table mb_friend_news drop constraint chk_friend_news_test_guard");}
+    }
+    @Test void friendNewsUsesCurrentFarmNameAndAnonymizesItAfterWithdrawal() throws Exception {
+        var a=friendMember("농장주"); var b=friendMember("소식수신자"); befriend(a,b);
+        jdbc.update("update gm_farm set name=? where member_id=?","초록",a);
+        friendService.greet(a,b);
+        var token=clientAccounts.issueSession(b);
+        mvc.perform(get("/api/client/friends/news").header("Authorization","Bearer "+token))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.news[0].farmName").value("초록"));
+        friendService.remove(a,b);
+        jdbc.update("update gm_farm set name=? where member_id=?","새초록",a);
+        assertThat(friendService.news(b).news().getFirst().farmName()).isEqualTo("새초록");
+        withdrawalService.withdraw(a,"회원탈퇴");
+        var news=friendService.news(b).news().getFirst();
+        assertThat(news.actorId()).isNull();
+        assertThat(news.farmName()).isNull();
     }
     @Test void friendNewsExpiresAtThirtyDaysButPendingGiftSurvivesAndReadDoesNotHideLaterActivity() {
         var a=friendMember("소식가");var b=friendMember("소식나");befriend(a,b);
@@ -2014,6 +2312,77 @@ class AdminIntegrationTests {
         care.walks(f.member());
         assertThat(tileInventory.findByFarmIdAndWorldAssetId(f.farm(),toy).orElseThrow().getQuantity()).isEqualTo(1);
     }
+    @Test void walkStatsUseDepartureSettingsAndKeepTheSameDepartureConditions() throws Exception {
+        var f=careFixture(); var toy=careItem("toys","walk_custom_stats",3,0); var place=walkPlace(toy,0);
+        walkPlaces.save(place,Map.of("name","꽃길","active","true","dropChance","0","version","0","fullnessCost","7","intimacyGain","12"));
+        mvc.perform(get("/api/client/farm/walks").header("Authorization","Bearer "+f.token()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.places[0].fullnessCost").value(7))
+            .andExpect(jsonPath("$.places[0].intimacyGain").value(12));
+        jdbc.update("update gm_farm_animal set intimacy=0,fullness=29 where farm_animal_id=?",f.owned());
+        var request=UUID.randomUUID();
+        assertThatThrownBy(()->care.startWalk(f.member(),f.owned(),place,request)).hasMessageContaining("30%");
+        jdbc.update("update gm_farm_animal set fullness=100,health=99 where farm_animal_id=?",f.owned());
+        assertThatThrownBy(()->care.startWalk(f.member(),f.owned(),place,request)).hasMessageContaining("건강");
+        jdbc.update("update gm_farm_animal set health=100 where farm_animal_id=?",f.owned());
+        care.startWalk(f.member(),f.owned(),place,request);
+        walkPlaces.save(place,Map.of("name","꽃길","active","true","dropChance","0","version","1","fullnessCost","100","intimacyGain","0"));
+        returnWalk(f.owned(),request);
+        var animal=care.walks(f.member()).animals().getFirst();
+        assertThat(animal.fullness()).isEqualTo(93); assertThat(animal.intimacy()).isEqualTo(12);
+        assertThat(jdbc.queryForObject("select walk_fullness_cost from gm_farm_animal where farm_animal_id=?",Integer.class,f.owned())).isNull();
+        care.walks(f.member());
+        assertThat(ownedAnimals.findById(f.owned()).orElseThrow().getFullness()).isEqualTo(93);
+        var second=UUID.randomUUID(); care.startWalk(f.member(),f.owned(),place,second); returnWalk(f.owned(),second);
+        animal=care.walks(f.member()).animals().getFirst();
+        assertThat(animal.fullness()).isZero(); assertThat(animal.intimacy()).isEqualTo(12);
+    }
+    @Test void walkDurationIsConfiguredPerPlaceAndFrozenAtDeparture() throws Exception {
+        var f=careFixture();
+        mvc.perform(post("/admin/walks").with(user(LOGIN).roles("ADMIN")).with(csrf())
+            .param("name","짧은길").param("active","true").param("dropChance","0").param("durationMinutes","15"))
+            .andExpect(status().is3xxRedirection());
+        var place=walkMapper.places().getFirst();
+        assertThat(place.durationMinutes()).isEqualTo(15);
+        mvc.perform(get("/api/client/farm/walks").header("Authorization","Bearer "+f.token()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.places[0].durationMinutes").value(15));
+        var request=UUID.randomUUID();
+        var animal=care.startWalk(f.member(),f.owned(),place.id(),request).animals().getFirst();
+        var walk=walkMapper.request(request).orElseThrow();
+        assertThat(java.time.Duration.between(walk.startedAt(),walk.returnsAt()).toSeconds()).isEqualTo(900);
+        assertThat(animal.walkEndsAt()).isEqualTo(walk.returnsAt());
+        walkPlaces.save(place.id(),Map.of("name","짧은길","active","true","dropChance","0","version","0","durationMinutes","120"));
+        assertThat(care.startWalk(f.member(),f.owned(),place.id(),request).animals().getFirst().walkEndsAt()).isEqualTo(walk.returnsAt());
+        assertThat(walkMapper.request(request).orElseThrow().returnsAt()).isEqualTo(walk.returnsAt());
+        for(var invalid:List.of("0","-1","1441","1.5","")) {
+            mvc.perform(post("/admin/walks/"+place.id()).with(user(LOGIN).roles("ADMIN")).with(csrf())
+                .param("name","짧은길").param("dropChance","0").param("version","1").param("durationMinutes",invalid))
+                .andExpect(status().isOk()).andExpect(content().string(containsString("1~1440 사이 정수")));
+        }
+        assertThat(walkMapper.place(place.id()).durationMinutes()).isEqualTo(120);
+        mvc.perform(get("/admin/walks/"+place.id()).with(user(LOGIN).roles("ADMIN")))
+            .andExpect(status().isOk()).andExpect(content().string(containsString("name=\"durationMinutes\"")));
+    }
+    @Test void walkAdminValidatesAndPersistsStatEffects() throws Exception {
+        var f=careFixture(); var toy=careItem("toys","walk_stat_admin",3,0); var place=walkPlace(toy,0);
+        mvc.perform(get("/admin/walks/new").with(user(LOGIN).roles("ADMIN")))
+            .andExpect(status().isOk()).andExpect(content().string(containsString("name=\"fullnessCost\"")))
+            .andExpect(content().string(containsString("name=\"intimacyGain\"")));
+        for(var invalid:List.of("-1","101","1.5","")) {
+            for(var field:List.of("fullnessCost","intimacyGain")) {
+                mvc.perform(post("/admin/walks/"+place).with(user(LOGIN).roles("ADMIN")).with(csrf())
+                    .param("name","꽃길").param("dropChance","0").param("version","0").param(field,invalid))
+                    .andExpect(status().isOk()).andExpect(content().string(containsString("사이 정수")));
+            }
+        }
+        assertThat(walkMapper.place(place).version()).isZero();
+        mvc.perform(post("/admin/walks/"+place).with(user(LOGIN).roles("ADMIN")).with(csrf())
+            .param("name","꽃길").param("dropChance","0").param("version","0").param("fullnessCost","0").param("intimacyGain","100"))
+            .andExpect(status().is3xxRedirection());
+        assertThat(walkMapper.place(place).fullnessCost()).isZero();
+        assertThat(walkMapper.place(place).intimacyGain()).isEqualTo(100);
+        mvc.perform(get("/admin/walks/"+place).with(user(LOGIN).roles("ADMIN"))).andExpect(status().isOk());
+        mvc.perform(get("/admin/walks").with(user(LOGIN).roles("ADMIN"))).andExpect(status().isOk());
+    }
     @Test void walkAdminConfiguresRewardsWithCsrfValidationAndVersionChecks() throws Exception {
         var f=careFixture(); var toy=careItem("toys","walk_admin",3,0);
         mvc.perform(get("/admin/walks").with(user(LOGIN).roles("ADMIN"))).andExpect(status().isOk());
@@ -2034,6 +2403,7 @@ class AdminIntegrationTests {
     }
     @Test void withdrawalRemovesWalksAtomicallyAndPreservesPlacesOtherMembersAndShelterAnimals() throws Exception {
         var f=careFixture(); var toy=careItem("toys","walk_withdraw",3,0); var place=walkPlace(toy,100); var request=UUID.randomUUID();
+        walkPlaces.save(place,Map.of("name","꽃길","active","true","dropChance","100","version","0","durationMinutes","15","weight_"+toy,"1"));
         care.startWalk(f.member(),f.owned(),place,request);
         UUID other=clientAccounts.googleLogin(googleUser("walk-survivor","walk-survivor@example.com",true));
         clientAccounts.createFarm(other,Map.of("name","이웃농장")); var otherFarm=farms.findByMemberId(other).orElseThrow();
@@ -2047,13 +2417,20 @@ class AdminIntegrationTests {
             assertThatThrownBy(()->mvc.perform(post("/api/client/me/withdraw").header("Authorization","Bearer "+f.token()).contentType("application/json").content("{\"confirmation\":\"회원탈퇴\"}"))).isInstanceOf(Exception.class);
             assertThat(walkMapper.request(request)).isPresent();
             assertThat(ownedAnimals.findById(f.owned()).orElseThrow().getWalkEndsAt()).isNotNull();
+            assertThat(jdbc.queryForObject("select walk_fullness_cost from gm_farm_animal where farm_animal_id=?",Integer.class,f.owned())).isEqualTo(30);
             assertThat(ownedAnimals.findById(sheltered.getId()).orElseThrow().getFarmId()).isEqualTo(f.farm());
         } finally { jdbc.execute("drop table walk_withdraw_guard"); }
         mvc.perform(post("/api/client/me/withdraw").header("Authorization","Bearer "+f.token()).contentType("application/json").content("{\"confirmation\":\"회원탈퇴\"}")).andExpect(status().isNoContent());
         assertThat(walkMapper.request(request)).isEmpty();
         assertThat(walkMapper.place(place).active()).isTrue(); assertThat(walkMapper.rewards(place)).hasSize(1);
+        assertThat(walkMapper.place(place).durationMinutes()).isEqualTo(15);
         assertThat(ownedAnimals.findById(neighbor.getId()).orElseThrow().getWalkEndsAt()).isNotNull();
         assertThat(ownedAnimals.findById(sheltered.getId()).orElseThrow().getFarmId()).isNull();
+        assertThat(jdbc.queryForObject("select walk_intimacy_gain from gm_farm_animal where farm_animal_id=?",Integer.class,neighbor.getId())).isEqualTo(5);
+        assertThat(jdbc.queryForObject("select walk_fullness_cost from gm_farm_animal where farm_animal_id=?",Integer.class,sheltered.getId())).isNull();
+        assertThat(jdbc.queryForObject("select walk_intimacy_gain from gm_farm_animal where farm_animal_id=?",Integer.class,sheltered.getId())).isNull();
+        assertThat(walkMapper.place(place).fullnessCost()).isEqualTo(30);
+        assertThat(walkMapper.place(place).intimacyGain()).isEqualTo(5);
         UUID fresh=clientAccounts.googleLogin(googleUser("care-owner","care@example.com",true));
         assertThat(fresh).isNotEqualTo(f.member()); assertThat(care.walks(fresh).results()).isEmpty();
     }

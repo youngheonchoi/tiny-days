@@ -2,8 +2,8 @@
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <head th:replace="~{admin/fragments/layout :: head(${title})}"></head>
 <body class="app"><aside th:replace="~{admin/fragments/layout :: sidebar(${section})}"></aside><main>
-<div class="toolbar"><h1 th:text="${title}"></h1><a class="button" th:href="@{${base + '/new'}}" th:text="${itemLabel + ' 등록'}"></a></div>
-<p class="notice" role="status" th:if="${message}" th:text="${message}"></p>
+<div class="toolbar"><h1 th:text="${title}"></h1><div class="inline-actions"><a class="button" th:href="@{${base + '/bulk'}}">PNG 여러 개 등록</a><a class="button" th:href="@{${base + '/new'}}" th:text="${itemLabel + ' 등록'}"></a></div></div>
+<div class="admin-toast" data-admin-toast hidden role="status" aria-live="polite" th:if="${message != null}" th:text="${message}"></div>
 <form class="search" method="get" th:action="@{${base}}"><label for="keyword">검색</label><input id="keyword" name="keyword" maxlength="80" th:value="${keyword}" placeholder="코드 또는 이름"><button>검색</button><a th:href="@{${base}}">초기화</a></form>
 <p class="muted">총 <span th:text="${items.totalElements}"></span>개 · <span th:text="${section == 'maps' ? '농장 바닥에 반복 배치할 타일 PNG 에셋을 관리합니다.' : (section == 'toys' ? '장난감 등급과 친밀도 증가량을 관리합니다. 산책 장소 관리에서 보상을 지정하세요.' : '표지판, 가로등, 장식 등 별도 오브젝트의 PNG 에셋을 관리합니다.')}"></span></p>
 <div class="table-wrap"><table><thead><tr><th>미리보기</th><th>코드</th><th>이름</th><th th:if="${section != 'toys'}">가격 (포인트)</th><th>상태</th><th th:if="${section == 'maps'}">기본 제공</th><th>관리</th></tr></thead><tbody>

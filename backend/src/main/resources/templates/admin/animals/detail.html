@@ -5,7 +5,7 @@
 <aside th:replace="~{admin/fragments/layout :: sidebar('animals')}"></aside>
 <main>
     <div class="toolbar"><h1><span th:text="${animal.name}">동물</span> · 에셋 관리</h1><a th:href="@{/admin/animals}">목록</a></div>
-    <p class="notice" role="status" th:if="${message}" th:text="${message}"></p>
+    <div class="admin-toast" data-admin-toast hidden role="status" aria-live="polite" th:if="${message}" th:text="${message}"></div>
     <p th:if="${parent != null}">기본 동물: <a th:href="@{/admin/animals/{id}(id=${parent.id})}" th:text="${parent.name}"></a> · 돌봄 보상은 기본 동물을 따릅니다.</p>
     <form class="edit-form" method="post" th:action="@{/admin/animals/{id}(id=${animal.id})}">
         <div th:replace="~{admin/animals/fields :: fields(true)}"></div>
@@ -13,7 +13,7 @@
     </form>
 
     <section id="children" th:if="${animal.parentAnimalId == null}">
-        <h2>성장 동물</h2><p th:text="${growthReady ? '성장 준비 완료: 등록한 확률의 비율대로 추첨합니다.' : '성장 대기: 활성 후보의 에셋을 등록하고 확률 합계를 100% 이상으로 설정해주세요.'}"></p>
+        <div class="inline-actions"><h2>성장 동물</h2><a class="button" th:href="@{/admin/animals/{id}/children/bulk(id=${animal.id})}">PNG·JSON 여러 개 등록</a></div><p th:text="${growthReady ? '성장 준비 완료: 등록한 확률의 비율대로 추첨합니다.' : '성장 대기: 활성 후보의 에셋을 등록하고 확률 합계를 100% 이상으로 설정해주세요.'}"></p>
         <p>확률 합계가 100%를 넘으면 입력값의 비율대로 추첨합니다. 6종에 각각 17을 입력하면 모두 같은 확률로 나옵니다.</p>
         <article th:each="child : ${children}">
             <h3><a th:href="@{/admin/animals/{id}(id=${child.id})}" th:text="${child.name}"></a> <span th:text="${'입력값 ' + child.evolutionWeight / 100.0 + '% · ' + (child.active ? '사용' : '중지')}"></span></h3>
@@ -25,7 +25,6 @@
         </article>
         <h3>성장 동물 등록</h3><p class="error" th:if="${childError}" th:text="${childError}"></p>
         <form class="edit-form" method="post" th:action="@{/admin/animals/{id}/children(id=${animal.id})}">
-            <label>코드<input name="code" th:value="${childForm['code']}" pattern="[a-z][a-z0-9_\-]{1,49}" maxlength="50" required></label>
             <label>이름<input name="name" th:value="${childForm['name']}" maxlength="80" required></label>
             <label>설명<textarea name="description" maxlength="1000" th:text="${childForm['description']}"></textarea></label>
             <label>성장 확률 (%)<input name="probability" type="number" min="0" max="100" step="0.01" th:value="${childForm['probability']}" required></label>

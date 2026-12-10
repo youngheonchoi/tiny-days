@@ -6,7 +6,7 @@ import AnimalCard from './AnimalCard';
 import {AnimalStats} from './AnimalActions';
 import Toast from './Toast';
 
-type Place = {id: string; name: string; description: string; dropChance: number};
+type Place = {id: string; name: string; description: string; dropChance: number; fullnessCost: number; intimacyGain: number; durationMinutes: number};
 type WalkState = {
     serverTime: string; places: Place[]; animals: CareAnimal[];
     results: {id: string; animalName: string; placeName: string; returnsAt: string; toyName: string | null}[];
@@ -90,20 +90,21 @@ export default function AnimalWalks() {
 
     return <section className="animal-walks" aria-busy={loading || busy}>
         <Toast message={error || message} action={error ? {label: '다시 확인', onClick: () => { setError(''); void refresh(); }} : undefined}/>
-        <p className="walk-guide">1시간 산책 · 귀환 시 포만감 −30%p, 친밀도 +5%p</p>
         <p className="walk-guide">건강 100%, 포만감 30% 이상이면 출발할 수 있어요. 산책 중에는 농장에서 잠시 자리를 비워요.</p>
         {loading && <p role="status">산책길을 살펴보는 중…</p>}
         {data && <>
-            {place ? <div className="walk-place-picker">
-                <label htmlFor="walk-place">산책 장소</label>
-                <select id="walk-place" value={place.id} disabled={busy} onChange={event => setPlaceId(event.target.value)}>
-                    {data.places.map(p => <option value={p.id} key={p.id}>{p.name}</option>)}
-                </select>
-                {place.description && <p>{place.description}</p>}
-                <small>장난감 발견 확률 {place.dropChance}% · 발견한 장난감은 가방에 보관돼요.</small>
-            </div> : <p className="shop-empty">산책할 장소를 준비 중이에요.</p>}
+            {place ? <ul className="walk-place-list" aria-label="산책 장소">
+                {data.places.map(p => <li key={p.id}>
+                    <button type="button" className="walk-place-card" aria-pressed={place.id === p.id}
+                            disabled={busy} onClick={() => setPlaceId(p.id)}>
+                        <strong>{p.name}</strong>
+                        {p.description && <span>{p.description}</span>}
+                        <small>산책 {p.durationMinutes}분<br/>포만감 −{p.fullnessCost}%p · 친밀도 +{p.intimacyGain}%p<br/>장난감 발견 확률 {p.dropChance}%</small>
+                    </button>
+                </li>)}
+            </ul> : <p className="shop-empty">산책할 장소를 준비 중이에요.</p>}
             {!data.animals.length && <p className="shop-empty">함께 산책할 동물이 없어요.</p>}
-            <ul className="shelter-animal-list">{data.animals.map(snapshot => {
+            <ul className="shelter-animal-list walk-animal-list">{data.animals.map(snapshot => {
                 const animal = animalAt(snapshot, now);
                 const minutes = animal.walkEndsAt ? Math.max(0, Math.ceil((Date.parse(animal.walkEndsAt) - now) / 60000)) : 0;
                 return <AnimalCard key={animal.ownedAnimalId} animal={animal} imageId={animal.ownedAnimalId} owned showDescription={false}>

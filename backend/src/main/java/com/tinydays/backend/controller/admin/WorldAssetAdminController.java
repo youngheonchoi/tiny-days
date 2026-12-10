@@ -55,8 +55,38 @@ public class WorldAssetAdminController {
     String newItem(@PathVariable String section, Model model) {
         common(section, model);
         model.addAttribute("editing", false);
-        model.addAttribute("form", Map.of("code", "", "name", "", "description", "", "active", "true", "price", "0", "grade", "일반", "intimacyGain", "1"));
+        model.addAttribute("form", Map.of("name", "", "description", "", "active", "true", "price", "0", "grade", "일반", "intimacyGain", "1"));
         return "admin/world/edit";
+    }
+
+    @GetMapping("/bulk")
+    String bulk(@PathVariable String section, Model model) {
+        requireBulkSection(section);
+        common(section,model);
+        model.addAttribute("form",Map.of("price","0","active","true","grade","일반","intimacyGain","1"));
+        return "admin/world/bulk";
+    }
+
+    @PostMapping("/bulk")
+    String bulk(@PathVariable String section, @RequestParam Map<String,String> form,
+                @RequestParam(name="files",required=false) List<MultipartFile> files, Model model, RedirectAttributes redirect) {
+        requireBulkSection(section);
+        try {
+            int count=service.createBulk(section,form,files);
+            redirect.addFlashAttribute("message",count+"개 "+(switch(section) { case "maps" -> "타일을"; case "structures" -> "구조물을"; default -> "장난감을"; })+" 등록했어요.");
+            return "redirect:/admin/"+section;
+        } catch (IllegalArgumentException e) {
+            model.addAttribute("error",e.getMessage());
+        } catch (StorageException | DataIntegrityViolationException e) {
+            model.addAttribute("error","등록하지 못했어요. 파일을 다시 선택해 등록해주세요.");
+        }
+        common(section,model);
+        model.addAttribute("form",form);
+        return "admin/world/bulk";
+    }
+
+    private void requireBulkSection(String section) {
+        WorldAssetService.typeFor(section);
     }
 
     @PostMapping
@@ -68,7 +98,7 @@ public class WorldAssetAdminController {
         } catch (IllegalArgumentException exception) {
             model.addAttribute("error", exception.getMessage());
         } catch (DataIntegrityViolationException exception) {
-            model.addAttribute("error", "코드 또는 기본 제공 타일 설정이 다른 요청과 충돌했습니다. 새로고침해주세요.");
+            model.addAttribute("error", "등록 또는 기본 제공 타일 설정이 다른 요청과 충돌했습니다. 새로고침해주세요.");
         }
         common(section, model);
         model.addAttribute("editing", false);

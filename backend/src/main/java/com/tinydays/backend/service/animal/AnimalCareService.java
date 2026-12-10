@@ -132,8 +132,8 @@ public class AnimalCareService {
             long roll = random.nextLong(rewards.stream().mapToLong(AnimalWalkMapper.Reward::weight).sum());
             for (var reward : rewards) { roll -= reward.weight(); if (roll < 0) { toy=reward.itemId(); break; } }
         }
-        e.startWalk(now);
-        walks.start(requestId, farm.getId(), id, placeId, toy, now);
+        e.startWalk(now,place.fullnessCost(),place.intimacyGain(),place.durationMinutes());
+        walks.start(requestId, farm.getId(), id, placeId, toy, now, e.getWalkEndsAt());
         owned.flush();
         return walks(memberId);
     }

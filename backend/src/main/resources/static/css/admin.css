@@ -59,3 +59,15 @@ small { display: block; margin-top: 6px; }
 .coupon-admin-form td input { min-width: 75px; max-width: 120px; }
 
 .board-categories{display:flex;flex-wrap:wrap;gap:16px;border:1px solid #d6dcd0;padding:16px;border-radius:6px}.board-categories label{display:flex;align-items:center;gap:6px}.board-categories input[type=radio]{width:auto;margin:0}
+
+.admin-toast { position: fixed; bottom: 32px; left: 50%; transform: translateX(-50%); z-index: 2000; max-width: calc(100vw - 32px); width: max-content; padding: 12px 18px; border-radius: 8px; background: #513b2e; color: #fffaf0; font-size: 13px; overflow-wrap: anywhere; text-align: center; box-shadow: 0 4px 18px #51321e33; }
+.bulk-asset-preview { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; padding: 0; margin: 16px 0; }
+.bulk-asset-preview:empty { display: none; }
+.bulk-asset-preview li { min-width: 0; padding: 10px; border: 1px solid #ddd; border-radius: 6px; text-align: center; }
+.bulk-asset-preview img { display: block; width: 64px; height: 64px; max-width: 100%; object-fit: contain; margin: 0 auto 8px; image-rendering: pixelated; }
+.bulk-asset-preview span { overflow-wrap: anywhere; }
+.bulk-animal-form { max-width: 820px; }
+.bulk-animal-selection { margin-top: 18px; }
+.bulk-animal-selection td { vertical-align: middle; }
+.bulk-animal-selection input { width: 100px; min-width: 80px; }
+.bulk-animal-selection img { width: 80px; height: 60px; object-fit: contain; image-rendering: pixelated; display: block; margin-bottom: 6px; }

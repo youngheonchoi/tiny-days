@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/fragments/layout :: head(${itemLabel + ' 여러 개 등록'})}"></head>
+<body class="app"><aside th:replace="~{admin/fragments/layout :: sidebar(${section})}"></aside><main>
+<div class="toolbar"><h1 th:text="${itemLabel + ' 여러 개 등록'}"></h1><a th:href="@{${base}}">목록</a></div>
+<div class="admin-toast" data-admin-toast hidden role="status" aria-live="polite" th:if="${error}" th:text="${error}"></div>
+<form class="edit-form" method="post" enctype="multipart/form-data" th:action="@{${base + '/bulk'}}" data-bulk-assets th:attr="data-item-label=${itemLabel}">
+<label for="bulk-files" th:text="${itemLabel + ' PNG 선택'}"></label><input id="bulk-files" name="files" type="file" accept="image/png,.png" multiple required aria-describedby="bulk-file-help">
+<small id="bulk-file-help">최대 50개, 전체 8MB까지 선택할 수 있어요. PNG 한 장당 하나씩 등록하며 파일명을 이름으로 사용해요. 이미지 크기는 자동으로 적용돼요.</small>
+<ul class="bulk-asset-preview" th:aria-label="${'선택한 ' + itemLabel}"></ul>
+<th:block th:if="${section != 'toys'}"><label for="bulk-price">공통 가격 (포인트)</label><input id="bulk-price" name="price" type="number" min="0" max="1000000" required th:value="${form['price']}"></th:block>
+<th:block th:if="${section == 'toys'}">
+<label for="bulk-grade">공통 등급</label><select id="bulk-grade" name="grade" required><option th:each="grade : ${ {'일반', '특별', '희귀', '명품'} }" th:value="${grade}" th:text="${grade}" th:selected="${grade == (form['grade'] ?: '일반')}"></option></select>
+<label for="bulk-intimacy">공통 쓰다듬기 친밀도 증가량 (%)</label><input id="bulk-intimacy" name="intimacyGain" type="number" min="1" max="100" required th:value="${form['intimacyGain']}">
+</th:block>
+<label class="check"><input type="checkbox" name="active" value="true" th:checked="${form['active'] == 'true'}"> 등록 후 사용</label>
+<small>정지 이미지로 등록해요. 움직이는 이미지는 상세 화면에서 프레임을 설정할 수 있어요.</small>
+<div class="actions"><button type="submit" th:text="${'선택한 ' + itemLabel + ' 등록'}"></button><a th:href="@{${base}}">취소</a></div>
+</form></main></body></html>

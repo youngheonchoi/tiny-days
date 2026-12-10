@@ -5,8 +5,8 @@ import type {FloorTile} from '../game/FarmFloor';
 import type {AnimalSprite} from '../game/FarmAnimalSprite';
 
 export type Friend = {id: string; nickname: string; farmName: string; grade: string; greeted: boolean; gifted: boolean; petted: boolean; giftFull: boolean; available: boolean};
-export type FriendState = {code: string; friends: Friend[]; requests: {id: string; nickname: string; incoming: boolean; available: boolean}[]; unread: boolean; serverTime: string; nextResetAt: string};
-export type FriendNews = {id: string; actorId: string | null; nickname: string; kind: 'GREET' | 'PET' | 'GIFT'; animalName: string | null; amount: number; giftId: string | null; pendingGift: boolean; createdAt: string; unread: boolean};
+export type FriendState = {code: string; friends: Friend[]; requests: {id: string; nickname: string; farmName: string; grade: string; incoming: boolean; available: boolean}[]; unread: boolean; serverTime: string; nextResetAt: string};
+export type FriendNews = {id: string; actorId: string | null; farmName: string | null; kind: 'GREET' | 'PET' | 'GIFT'; animalName: string | null; amount: number; giftId: string | null; pendingGift: boolean; createdAt: string; unread: boolean};
 export type FriendStatus = {unread: boolean; gifts: {id: string; sender: string; toyName: string; position: number}[]; serverTime: string; nextResetAt: string};
 export type FriendVisit = {memberId: string; nickname: string; farmName: string; grade: string; floor: FloorTile | null;
     decorations: {id: string; position: number; sprite: FloorTile | null}[];

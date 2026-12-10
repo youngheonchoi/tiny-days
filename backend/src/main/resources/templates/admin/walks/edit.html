@@ -11,6 +11,10 @@
 <label for="description">설명</label><textarea id="description" name="description" maxlength="1000" rows="3" th:text="${form['description']}"></textarea>
 <label for="dropChance">장난감 발견 확률 (%)</label><input id="dropChance" name="dropChance" type="number" min="0" max="100" required th:value="${form['dropChance']}">
 <small>0이면 장난감 없이 돌아오고, 100이면 활성 보상 장난감 중 1개를 반드시 발견합니다.</small>
+<label for="durationMinutes">산책 소요 시간 (분)</label><input id="durationMinutes" name="durationMinutes" type="number" min="1" max="1440" required th:value="${form['durationMinutes']}">
+<label for="fullnessCost">포만감 감소량 (%p)</label><input id="fullnessCost" name="fullnessCost" type="number" min="0" max="100" required th:value="${form['fullnessCost']}">
+<label for="intimacyGain">친밀도 증가량 (%p)</label><input id="intimacyGain" name="intimacyGain" type="number" min="0" max="100" required th:value="${form['intimacyGain']}">
+<small>귀환 시 적용하며 0~100으로 설정합니다. 이미 출발한 산책에는 변경 사항을 적용하지 않습니다. 소요 시간은 1~1440분으로 설정하며 출발 조건은 동일합니다.</small>
 <label class="check"><input type="checkbox" name="active" value="true" th:checked="${form['active'] == 'true'}"> 사용</label>
 <h2>발견할 장난감</h2><p class="muted">0은 제외입니다. 발견에 성공하면 활성 장난감 중 가중치 비율로 1개를 선택합니다. 예: 3과 1은 각각 75%, 25%입니다. 이미 출발한 산책의 보상에는 변경 사항을 적용하지 않습니다.</p>
 <div class="table-wrap"><table><thead><tr><th>장난감</th><th>상태</th><th>가중치</th></tr></thead><tbody>

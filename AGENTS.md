@@ -1,5 +1,14 @@
 # Project instructions
 
+## UI feedback
+
+- Use the farm name as the user's public nickname in friend UI, dialogs, action labels and farm visits. Do not address a friend using the member nickname (such as the default `농장주`). Display `{farmName} 농장` consistently.
+
+- Display temporary validation errors, API errors, success notices, copy confirmations and reward receipts with the existing bottom `Toast` component (`src/ui/Toast.tsx`). Do not insert feedback text, banners or receipt blocks into the page layout, or shift the layout to display a message.
+- Apply this rule to all menus, including coupons and friends. Dialog feedback must use a Toast inside the dialog so it remains visible above the modal.
+- Keep necessary retry actions in the toast. Ensure repeating an action can show the same message again.
+- Coupon success text is `쿠폰 보상을 받았어요 : {실제 받은 보상 이름 목록}`; use the actual item names and include `포인트` only when points were awarded.
+
 ## Account withdrawal lifecycle
 
 When adding or changing member/farm-owned data, persistence, authentication, shared assets, or external integrations, review account withdrawal in the same change. Update the withdrawal controller, service and mapper under backend/src/main/java/com/tinydays/backend/{controller,service,mapper}/auth/, schema migrations and withdrawal regression tests as needed. Classify each new table/reference as delete, anonymize, or retain before shipping.

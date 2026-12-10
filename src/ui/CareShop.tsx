@@ -49,22 +49,26 @@ export default function CareShop() {
         <Toast message={care.error || care.message}/>
         {!care.loading && !care.error && !visibleItems.length &&
                 <p className="shop-empty">아직 등록된 {categoryName(category)} 상품이 없어요.</p>}
-        <ul className="care-shop-list">{visibleItems.map(item => <li key={item.id}>
-            <div className="shop-item-image" tabIndex={0} aria-label={`${item.name} 설명`}
-                 aria-describedby={`shop-description-${item.id}`}>
+        <ul className="care-shop-list">{visibleItems.map(item => {
+            const description = (item.description ?? '').trim();
+            const hasTooltip = item.type === 'TOY' || Boolean(description);
+            return <li key={item.id}>
+            <div className="shop-item-image" tabIndex={hasTooltip ? 0 : undefined} aria-label={hasTooltip ? `${item.name} 설명` : undefined}
+                 aria-describedby={hasTooltip ? `shop-description-${item.id}` : undefined}>
                 <ItemImage item={item}/>
-                <div className="shop-item-tooltip" id={`shop-description-${item.id}`} role="tooltip">
+                {hasTooltip && <div className="shop-item-tooltip" id={`shop-description-${item.id}`} role="tooltip">
                     {item.type === 'TOY' ? <>
                         <strong className="toy-grade-name" data-toy-grade={item.grade}>{item.name}</strong>
                         <p>쓰다듬기 친밀도 +{item.intimacyGain}%</p>
-                    </> : <p>{item.description || ''}</p>}
-                </div>
+                    </> : <p>{description}</p>}
+                </div>}
             </div>
             <h2 className="toy-grade-name"
                 data-toy-grade={item.type === 'TOY' ? item.grade : undefined}>{item.name}</h2>
             <button className="primary"
                     disabled={care.busy || care.loading || (item.type === 'MAP_TILE' && BigInt(item.quantity) > 0n)}
                     onClick={() => void care.buy(item.id)}>{item.type === 'MAP_TILE' && BigInt(item.quantity) > 0n ? '보유중' : item.price === '0' ? '무료' : BigInt(item.price).toLocaleString() + 'P · 구입'}</button>
-        </li>)}</ul>
+        </li>;
+        })}</ul>
     </section>;
 }
