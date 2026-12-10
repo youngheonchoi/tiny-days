@@ -14,7 +14,8 @@
     "dist:win": "npm run build && electron-builder --win nsis",
     "postinstall": "node node_modules/electron/install.js",
     "test": "node --experimental-strip-types --test tests/*.test.cjs",
-    "test:friends-ui": "electron scripts/smoke-friends.cjs"
+    "test:friends-ui": "electron scripts/smoke-friends.cjs",
+    "test:farm-ui": "electron scripts/smoke-farm-viewport.cjs"
   },
   "dependencies": {
     "phaser": "^3.90.0",

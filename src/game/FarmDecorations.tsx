@@ -5,6 +5,7 @@ import type {PointerEvent} from 'react';
 import {auth} from '../api/auth';
 import type {FloorTile} from './FarmFloor';
 import DecorationSprite from './DecorationSprite';
+import {FARM_WIDTH} from './FarmViewport';
 
 type Placement = { id: string; itemId: string; position: number; version: number };
 type Item = {
@@ -33,7 +34,7 @@ export default function FarmDecorations({floorHeight, controlHost, disabled}: {
     const [selected, setSelected] = useState<string | null>(null);
     const [ghost, setGhost] = useState(0.5);
     const [draft, setDraft] = useState<{ id: string; position: number } | null>(null);
-    const [size, setSize] = useState({width: window.innerWidth, height: window.innerHeight});
+    const [size, setSize] = useState({width: FARM_WIDTH, height: window.innerHeight});
     const [error, setError] = useState('');
     const [busy, setBusy] = useState(false);
     const [retry, setRetry] = useState(0);
@@ -59,7 +60,7 @@ export default function FarmDecorations({floorHeight, controlHost, disabled}: {
         const visible = () => {
             void refresh();
         };
-        const resize = () => setSize({width: window.innerWidth, height: window.innerHeight});
+        const resize = () => setSize({width: FARM_WIDTH, height: window.innerHeight});
         const begin = async () => {
             const itemId = window.desktop ? await window.desktop.getPendingDecoration() : new URLSearchParams(location.search).get('place');
             if (!mounted.current || !itemId) return;
@@ -299,7 +300,7 @@ export default function FarmDecorations({floorHeight, controlHost, disabled}: {
                     setSelected(null);
                 }}>{editing ? '완료' : '배치'}</button>,
                 controlHost)}
-        {editing && !error && <div className="decoration-help" role="status" data-farm-control>
+        {editing && !error && createPortal(<div className="decoration-help" role="status" data-farm-control>
             {busy ? '저장하는 중…' : pending ? `${pendingItem?.name || '장식'} · ${canPlace ? '바닥의 원하는 위치를 클릭해주세요.' : '배치 가능한 장식과 수량을 확인해주세요.'}` : '장식을 드래그해서 이동하거나 선택 후 회수해주세요.'} ·
             Esc / 우클릭으로 종료
             {selectedPlacement && !pending && <button disabled={busy} onClick={() => void mutate('remove-decoration', {
@@ -307,7 +308,7 @@ export default function FarmDecorations({floorHeight, controlHost, disabled}: {
                 version: String(selectedPlacement.version)
             })}>회수</button>}
             {pending && !busy && <button onClick={cancelPending}>취소</button>}
-        </div>}
+        </div>, document.body)}
         <Toast message={error} action={{label: '다시 불러오기', disabled: busy, onClick: () => {
             setError('');
             setRetry(n => n + 1);

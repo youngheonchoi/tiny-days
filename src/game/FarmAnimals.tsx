@@ -87,7 +87,7 @@ export default function FarmAnimals({floorHeight, controlHost}: {
             {visible.map((a, index) => {
                 const sprite = sprites[a.ownedAnimalId + ':' + a.id];
                 const fw = sprite.frameWidth!, fh = sprite.frameHeight!;
-                const scale = Math.min(1, 64 / fw, Math.max(1, Math.min(72, size.height - 36)) / fh, size.width / Math.max(1, visible.length) / fw);
+                const scale = Math.min(1, 64 / fw, Math.max(1, Math.min(72, size.height - 36)) / fh);
                 return <FarmAnimalSprite key={a.ownedAnimalId + ':' + a.id} name={a.name} sprite={sprite}
                                          width={fw * scale} height={fh * scale} areaWidth={size.width}
                                          initialPosition={(index + 0.5) / visible.length}

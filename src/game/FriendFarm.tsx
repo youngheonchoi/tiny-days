@@ -9,11 +9,12 @@ import FarmFloor from './FarmFloor';
 import DecorationSprite from './DecorationSprite';
 import FarmAnimalSprite from './FarmAnimalSprite';
 import Toast from '../ui/Toast';
+import FarmViewport, {FARM_WIDTH} from './FarmViewport';
 
 export default function FriendFarm({id,onHome}: {id: string; onHome: () => void}) {
     const [visit,setVisit]=useState<FriendVisit | null>(null), [error,setError]=useState(''), [notice,setNotice]=useState('');
     const [size,setSize]=useState({width:window.innerWidth,height:120});
-    const [viewport,setViewport]=useState({width:window.innerWidth,height:window.innerHeight});
+    const [viewport,setViewport]=useState({width:FARM_WIDTH,height:window.innerHeight});
     const [clock,setClock]=useState(performance.now());
     const [received,setReceived]=useState(performance.now());
     const [busy,setBusy]=useState(false);
@@ -45,13 +46,14 @@ export default function FriendFarm({id,onHome}: {id: string; onHome: () => void}
         observer.observe(animalHost.current); return ()=>observer.disconnect();
     },[]);
     useEffect(()=>{
-        const resize=()=>setViewport({width:window.innerWidth,height:window.innerHeight});
+        const resize=()=>setViewport({width:FARM_WIDTH,height:window.innerHeight});
         window.addEventListener('resize',resize); return ()=>window.removeEventListener('resize',resize);
     },[]);
     const floorHeight=visit?.floor?.imageDataUrl ? visit.floor.frameHeight || 0 : 0;
     const visible=visit?.animals.filter(a=>a.sprite?.imageDataUrl) ?? [];
     return <div className="farm-shell friend-farm">
         <div className="game-host" ref={host}/>
+        <FarmViewport>
         {visit?.floor?.imageDataUrl && <FarmFloor tile={visit.floor}/>}
         <div className="farm-decorations" aria-hidden="true">{visit?.decorations.filter(d=>d.sprite?.imageDataUrl).map(d=>{
             const fw=d.sprite!.frameWidth || 32, fh=d.sprite!.frameHeight || 16;
@@ -63,7 +65,7 @@ export default function FriendFarm({id,onHome}: {id: string; onHome: () => void}
             {visible.map((entry,index)=>{
                 const a=animalAt(entry.state,Date.parse(visit!.serverTime)+Math.max(0,clock-received));
                 const sprite=entry.sprite!; const fw=sprite.frameWidth || 64,fh=sprite.frameHeight || 64;
-                const scale=Math.min(1,64/fw,Math.max(1,Math.min(72,size.height-36))/fh,size.width/Math.max(1,visible.length)/fw);
+                const scale=Math.min(1,64/fw,Math.max(1,Math.min(72,size.height-36))/fh);
                 return <FarmAnimalSprite key={a.ownedAnimalId+':'+a.id} name={a.name} sprite={sprite} width={fw*scale} height={fh*scale} areaWidth={size.width}
                     initialPosition={(index+0.5)/visible.length} bubble={a.bubble} onFoodReached={()=>{}} onPosition={()=>{}}
                     onPet={()=>{
@@ -75,6 +77,7 @@ export default function FriendFarm({id,onHome}: {id: string; onHome: () => void}
                     }}/>;
             })}
         </div>
+        </FarmViewport>
         <aside className="farm-menu friend-visit-menu" data-farm-control onPointerEnter={()=>window.desktop?.setClickThrough(false)} onPointerLeave={()=>window.desktop?.setClickThrough(true)} onFocusCapture={()=>window.desktop?.setClickThrough(false)}>
             <span>{visit ? `${visit.nickname}님의 ${visit.farmName} 농장` : error?'방문할 수 없는 농장':'농장을 불러오는 중…'}</span>
             <small>{visit?.petted?'오늘 이 농장에서 돌봄을 마쳤어요':busy?'쓰다듬는 중…':'하트가 뜬 동물 한 마리를 쓰다듬어 주세요 · +10P'}</small>

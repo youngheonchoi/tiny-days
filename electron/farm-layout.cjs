@@ -2,6 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const MIN_WIDTH = 500;
+const MAX_WIDTH = 1200;
 const HEIGHT = 128;
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
@@ -11,8 +12,8 @@ function validPreference(value) {
 }
 
 function boundsForArea(area, preference) {
-    const saved = validPreference(preference) ? preference : {widthRatio: 0.25, positionRatio: 0.5};
-    const width = clamp(Math.round(area.width * saved.widthRatio), Math.min(MIN_WIDTH, area.width), area.width);
+    const saved = validPreference(preference) ? preference : {widthRatio: 1, positionRatio: 0.5};
+    const width = clamp(Math.round(area.width * saved.widthRatio), Math.min(MIN_WIDTH, area.width), Math.min(MAX_WIDTH, area.width));
     const height = Math.min(HEIGHT, area.height);
     return {
         x: area.x + Math.round((area.width - width) * saved.positionRatio),
@@ -25,14 +26,15 @@ function boundsForArea(area, preference) {
 function adjustBounds(start, area, mode, delta) {
     const minWidth = Math.min(MIN_WIDTH, area.width);
     const rightLimit = area.x + area.width;
-    const right = start.x + start.width;
+    const maxWidth = Math.min(MAX_WIDTH, area.width);
+    const right = start.x + Math.min(start.width, maxWidth);
     let x = start.x;
-    let width = start.width;
+    let width = Math.min(start.width, maxWidth);
     if (mode === 'move') x = clamp(start.x + delta, area.x, rightLimit - width);
     else if (mode === 'left') {
-        x = clamp(start.x + delta, area.x, right - minWidth);
+        x = clamp(start.x + delta, Math.max(area.x, right - maxWidth), right - minWidth);
         width = right - x;
-    } else if (mode === 'right') width = clamp(start.width + delta, minWidth, rightLimit - start.x);
+    } else if (mode === 'right') width = clamp(width + delta, minWidth, Math.min(maxWidth, rightLimit - start.x));
     const height = Math.min(HEIGHT, area.height);
     return {x: Math.round(x), y: area.y + area.height - height, width: Math.round(width), height};
 }

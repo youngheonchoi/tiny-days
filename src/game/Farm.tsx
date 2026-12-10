@@ -12,6 +12,7 @@ import type {FloorTile} from './FarmFloor';
 import FriendFarm from './FriendFarm';
 import FriendGifts from './FriendGifts';
 import {useFriendStatus} from '../api/friends';
+import FarmViewport from './FarmViewport';
 
 type AdjustMode = 'move' | 'left' | 'right';
 
@@ -171,12 +172,14 @@ function OwnFarm() {
 
     return <div className="farm-shell" data-adjusting={adjusting}>
         <div className="game-host" ref={host}/>
+        <FarmViewport basketVisible={basketVisible}>
         {floor?.imageDataUrl && <FarmFloor tile={floor}/>}
         <FarmDecorations controlHost={decorationControl} disabled={adjusting}
                          floorHeight={floor?.imageDataUrl ? floor.frameHeight || 0 : 0}/>
         <FarmAnimals controlHost={feedControl} floorHeight={floor?.imageDataUrl ? floor.frameHeight || 0 : 0}/>
         <FarmBaskets onDrop={setBasketVisible} floorHeight={floor?.imageDataUrl ? floor.frameHeight || 0 : 0}/>
         <FriendGifts social={social} basketVisible={basketVisible} floorHeight={floor?.imageDataUrl ? floor.frameHeight || 0 : 0}/>
+        </FarmViewport>
         <aside className="farm-menu" aria-label="농장 메뉴" data-farm-control
                onPointerEnter={enableControl} onPointerLeave={leaveControl} onFocusCapture={enableControl}>
             <div className="farm-menu-slot" ref={setFeedControl}/>
