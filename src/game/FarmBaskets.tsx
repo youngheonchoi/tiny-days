@@ -3,8 +3,9 @@ import {useEffect, useState} from 'react';
 import basketImage from '../assets/animal-basket.png';
 import {useBaskets} from '../api/baskets';
 
-export default function FarmBaskets({floorHeight}: {floorHeight: number}) {
+export default function FarmBaskets({floorHeight, onDrop}: {floorHeight: number; onDrop?: (visible: boolean) => void}) {
     const baskets = useBaskets();
+    useEffect(() => { onDrop?.(Boolean(baskets.drop)); }, [baskets.drop, onDrop]);
     const [notice, setNotice] = useState('');
     useEffect(() => {
         if (!notice) return;

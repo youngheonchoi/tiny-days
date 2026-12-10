@@ -8,7 +8,7 @@ export class FarmScene extends Phaser.Scene {
     private pointer: { x: number; y: number } | null = null;
     private clickThrough: boolean | null = null;
 
-    constructor() {
+    constructor(private readonly visitProfile?: Profile) {
         super('FarmScene');
     }
 
@@ -28,8 +28,13 @@ export class FarmScene extends Phaser.Scene {
             if (profile.farmName) this.sign.setFarmName(profile.farmName);
             this.sign.setGrade(profile.farmGrade);
         };
-        const unsubscribeProfile = window.desktop?.onProfileChanged(displayProfile);
-        window.desktop?.getFarmProfile().then(displayProfile).catch(() => {});
+        const unsubscribeProfile = this.visitProfile ? undefined : window.desktop?.onProfileChanged(displayProfile);
+        if (this.visitProfile) {
+            // A scene is still CREATING here; isActive() becomes true after create returns.
+            this.sign.setFarmName(this.visitProfile.farmName || '친구 농장');
+            this.sign.setGrade(this.visitProfile.farmGrade);
+        }
+        else window.desktop?.getFarmProfile().then(displayProfile).catch(() => {});
         this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => unsubscribeProfile?.());
         const move = (event: MouseEvent) => {
             this.pointer = {x: event.clientX, y: event.clientY};

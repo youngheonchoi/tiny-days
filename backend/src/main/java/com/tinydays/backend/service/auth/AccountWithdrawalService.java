@@ -30,6 +30,7 @@ public class AccountWithdrawalService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "회원탈퇴를 정확히 입력해주세요.");
         members.lockById(memberId).filter(m -> m.isActive()).orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
         // Personal daily selections cascade from these headers; preserve other members' selections.
+        mapper.deleteFriendData(memberId);
         mapper.deleteVisitorDays(memberId);
         mapper.deleteIntakeDays(memberId);
         // Preserve animals already entrusted to the shelter, but remove the former owner's traces.

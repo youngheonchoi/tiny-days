@@ -3325,6 +3325,56 @@ html[data-view=farm], html[data-view=farm] body, html[data-view=farm] #root {
     visibility: hidden
 }
 
+.friend-dot { display: inline-block; width: 7px; height: 7px; margin-left: 6px; border-radius: 50%; background: #d55e4d; vertical-align: middle; flex-shrink: 0; }
+.shelter-tabs button .friend-dot { padding: 0; min-width: 0; }
+.friends-page { max-width: 1000px; }
+.friend-code-panel { margin: 20px 0; padding: 22px; background: #fffdf6; border: 1px solid #e4dfcf; border-radius: 16px; display: grid; gap: 18px; }
+.friend-code-panel > div, .friend-code-panel form { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.friend-code-panel strong { letter-spacing: 2px; user-select: all; font-size: 15px; overflow-wrap: anywhere; }
+.friend-code-panel span, .friend-help { color: #68735c; font-size: 13px; line-height: 1.7; }
+.friend-code-panel input { flex: 1; min-width: 160px; border: 1px solid #d7decb; padding: 12px; border-radius: 9px; background: white; font: inherit; }
+.friend-help { margin: 18px 0; }
+.friend-list { display: grid; gap: 10px; max-height: 62vh; overflow-y: auto; padding: 2px; }
+.friend-row { display: flex; align-items: center; gap: 16px; min-height: 80px; padding: 14px 20px; background: #fffef9; border: 1px solid #e4e7da; border-radius: 14px; }
+.friend-row > .account-grade-icon { flex-shrink: 0; }
+.friend-name { display: grid; gap: 4px; flex: 1; min-width: 0; }
+.friend-name strong { overflow-wrap: anywhere; font-size: 15px; }
+.friend-name small { color: #78816d; font-size: 12px; overflow-wrap: anywhere; }
+.friend-actions { display: flex; gap: 8px; flex-shrink: 0; }
+.friend-icon-button { position: relative; width: 42px; height: 42px; display: grid; place-items: center; border: 1px solid #dce3d0; border-radius: 11px; background: #f1f6e9; color: #587348; cursor: pointer; }
+.friend-icon-button:hover:not(:disabled) { background: #e4efd7; border-color: #9fb58b; }
+.friend-icon-button:disabled { opacity: .4; cursor: default; }
+.friend-icon-button.friend-remove { background: transparent; border-color: transparent; color: #929888; }
+.friend-icon-button:focus-visible { outline: 2px solid #587348; outline-offset: 2px; }
+.friend-done { position: absolute; right: -3px; bottom: -3px; font-size: 12px; background: #fffef9; border-radius: 50%; }
+.friend-requests { margin: 24px 0; }
+.friend-requests h2 { font-size: 16px; }
+.friend-request { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 0; border-bottom: 1px solid #e2e7d8; }
+.friend-request span { flex: 1; font-size: 13px; color: #78816d; }
+.friend-empty { padding: 50px 20px; border: 1px dashed #cfd9c4; border-radius: 14px; text-align: center; color: #78816d; line-height: 1.8; }
+.friend-news-row { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 20px 4px; border-bottom: 1px solid #e2e7d8; }
+.friend-news-row p { margin: 7px 0; font-size: 14px; color: #66775a; }
+.friend-news-row time { font-size: 12px; color: #909780; }
+.friend-news-actions { display: flex; gap: 8px; flex-wrap: wrap; flex-shrink: 0; }
+.friend-error { color: #a14d38; font-size: 14px; line-height: 1.7; }
+.friend-notice { color: #4b6c3d; font-size: 14px; line-height: 1.7; }
+.friend-dialog { max-width: min(470px, calc(100vw - 32px)); }
+.friend-dialog select { width: 100%; margin-top: 8px; padding: 12px; border: 1px solid #d7decb; border-radius: 8px; font: inherit; background: white; }
+.friend-dialog p { line-height: 1.8; }
+.farm-menu:not(.friend-visit-menu) { grid-template-rows: repeat(4, minmax(0, 1fr)); min-height: 112px; }
+.friend-visit-menu { left: 16px; right: 16px; top: 10px; bottom: auto; width: auto; height: auto; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 12px; background: #fff8e6; border: 1px solid #b99a73; border-radius: 10px; box-shadow: 0 2px 5px #60452f22; }
+.friend-visit-menu > span { flex: 1; min-width: 150px; font-size: 13px; font-weight: bold; line-height: 1.5; }
+.friend-visit-menu > small { order: 3; width: 100%; font-size: 12px; color: #66775a; line-height: 1.5; }
+.friend-visit-menu > button { flex: 0 0 auto; width: auto; height: auto; min-height: 32px; padding: 6px 10px; font-size: 12px; border-radius: 5px; }
+.friend-farm .farm-decoration { pointer-events: none; }
+.friend-gifts { left: 16px; z-index: 4; }
+@media (max-width: 720px) {
+    .friend-row { gap: 10px; padding: 12px; }
+    .friend-actions { gap: 4px; }
+    .friend-icon-button { width: 36px; height: 40px; }
+    .friend-news-row { align-items: flex-start; flex-direction: column; }
+}
+
 .legal-links { margin-top: 16px; font-size: 12px; color: #566447; }
 .legal-links nav { display: flex; flex-wrap: wrap; gap: 4px 12px; justify-content: center; }
 .legal-links button { background: transparent; border: 0; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; min-height: 32px; padding: 4px; }

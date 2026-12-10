@@ -9,6 +9,8 @@ export type Profile = {
     totalEarnedPoints?: string | null
 };
 export type AuthOperation =
+        'friends' | 'friend-status' | 'friend-toys' | 'friend-news' | 'friend-read' | 'friend-request' |
+        'friend-accept' | 'friend-decline' | 'friend-remove' | 'friend-greet' | 'friend-send' | 'friend-collect' | 'friend-visit' | 'friend-pet' |
         'redeem-coupon' |
         'walk-state' | 'walk-start' | 'care-equipment' |
         'signup' | 'policies' | 'open-policy' |
@@ -82,6 +84,19 @@ async function request(route: string, body?: unknown, authorized = false) {
 
 // The browser fallback is for local web development; desktop secrets stay in the main process.
 async function webAuth(operation: AuthOperation, payload: Record<string, string>) {
+    if (operation === 'friends') return request('/friends', undefined, true);
+    if (operation === 'friend-status') return request('/friends/status', undefined, true);
+    if (operation === 'friend-toys') return request('/friends/toys', undefined, true);
+    if (operation === 'friend-news') return request('/friends/news', undefined, true);
+    if (operation === 'friend-read') return request('/friends/news/read', {through: payload.through}, true);
+    if (operation === 'friend-request') return request('/friends/requests', {code: payload.code}, true);
+    if (operation === 'friend-collect') return request('/friends/gifts/' + encodeURIComponent(payload.id) + '/collect', {}, true);
+    if (operation === 'friend-visit') return request('/friends/' + encodeURIComponent(payload.id) + '/farm', undefined, true);
+    if (operation === 'friend-pet') return request('/friends/' + encodeURIComponent(payload.id) + '/animals/' + encodeURIComponent(payload.animalId) + '/pet', {}, true);
+    if (['friend-accept', 'friend-decline', 'friend-remove', 'friend-greet', 'friend-send'].includes(operation)) {
+        return request('/friends/' + encodeURIComponent(payload.id) + '/' + (operation === 'friend-send' ? 'gift' : operation.slice(7)),
+            operation === 'friend-send' ? {itemId: payload.itemId, requestId: payload.requestId} : {}, true);
+    }
     if (operation === 'redeem-coupon') return request('/me/coupons', {code: payload.code}, true);
     if (operation === 'open-policy') {
         if (!['privacy', 'terms', 'contact'].includes(payload.page)) throw new Error('문서를 확인해주세요.');

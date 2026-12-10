@@ -86,6 +86,9 @@ class AdminIntegrationTests {
     @Autowired ClientSessionRepository clientSessions;
     @Autowired MemberSocialRepository socials;
     @Autowired FarmRepository farms;
+    @Autowired com.tinydays.backend.service.friend.FriendService friendService;
+    @Autowired com.tinydays.backend.mapper.friend.FriendMapper friendMapper;
+    @Autowired com.tinydays.backend.service.auth.AccountWithdrawalService withdrawalService;
     @Autowired com.tinydays.backend.service.farm.FarmGiftService gifts;
     @Autowired com.tinydays.backend.service.farm.AnimalBasketService baskets;
     @Autowired FarmInventoryRepository tileInventory;
@@ -105,6 +108,11 @@ class AdminIntegrationTests {
     @MockitoBean AnimalAssetStorage storage;
 
     @BeforeEach void prepare() {
+        jdbc.update("delete from mb_friend_news");
+        jdbc.update("delete from gm_friend_gift");
+        jdbc.update("delete from mb_friend_daily");
+        jdbc.update("delete from mb_friend_pair");
+        jdbc.update("delete from mb_friend_code");
         jdbc.update("delete from gm_shelter_visitor_day");
         jdbc.update("delete from gm_board_post");
         jdbc.update("delete from gm_farm_animal where farm_id is null");
@@ -1303,6 +1311,206 @@ class AdminIntegrationTests {
     private OidcUser googleUser(String subject,String email,boolean verified){
         var token=new OidcIdToken("test-only-token",Instant.now(),Instant.now().plusSeconds(300),Map.of("iss","https://accounts.google.com","sub",subject,"email",email,"email_verified",verified));
         return new DefaultOidcUser(List.of(new SimpleGrantedAuthority("ROLE_MEMBER")),token);
+    }
+
+    private UUID friendMember(String suffix) {
+        var member=members.saveAndFlush(new Member("friend-"+suffix+"@example.com",suffix));
+        farms.saveAndFlush(new Farm(member.getId(),suffix));
+        return member.getId();
+    }
+    private void befriend(UUID a,UUID b) {
+        friendService.request(a,friendService.state(b).code()); friendService.respond(b,a,true);
+    }
+    @Test void friendsRequireAuthenticationAndAcceptOnlyIncomingRequests() throws Exception {
+        var a=friendMember("친구가"); var b=friendMember("친구나");
+        var token=clientAccounts.issueSession(a);
+        mvc.perform(get("/api/client/friends")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/client/friends").header("Authorization","Bearer "+token)).andExpect(status().isOk()).andExpect(jsonPath("$.code").isString());
+        assertThatThrownBy(()->friendService.request(a,friendService.state(a).code())).hasMessageContaining("다른 친구");
+        assertThatThrownBy(()->friendService.visit(a,b)).hasMessageContaining("친구 관계");
+        mvc.perform(post("/api/client/friends/requests").header("Authorization","Bearer "+token).contentType("application/json").content("{\"code\":\""+friendService.state(b).code()+"\"}"))
+            .andExpect(status().isNoContent());
+        assertThat(friendService.state(b).requests().getFirst().incoming()).isTrue();
+        assertThatThrownBy(()->friendService.respond(a,b,true)).hasMessageContaining("받은 요청");
+        friendService.respond(b,a,true);
+        assertThat(friendService.state(a).friends()).hasSize(1);
+        assertThat(friendService.state(b).friends()).hasSize(1);
+        mvc.perform(post("/api/client/friends/"+b+"/greet").header("Authorization","Bearer "+token)).andExpect(status().isNoContent());
+        jdbc.update("update mb_member_session set expires_dtm=? where member_id=?",Instant.now().minusSeconds(1),a);
+        mvc.perform(get("/api/client/friends").header("Authorization","Bearer "+token)).andExpect(status().isUnauthorized());
+        var empty=members.saveAndFlush(new Member("friend-empty@example.com","빈회원"));
+        assertThatThrownBy(()->friendService.state(empty.getId())).hasMessageContaining("농장을 먼저");
+        withdrawalService.withdraw(empty.getId(),"회원탈퇴");
+        assertThat(members.findById(empty.getId())).isEmpty();
+    }
+    @Test void friendGreetingsAreOncePerDirectionAndSurviveRemoveAndReadd() throws Exception {
+        var a=friendMember("인사가"); var b=friendMember("인사나"); befriend(a,b);
+        try(var pool=java.util.concurrent.Executors.newFixedThreadPool(4)) {
+            var jobs=new ArrayList<java.util.concurrent.Future<?>>();
+            for(int i=0;i<8;i++) jobs.add(pool.submit(()->friendService.greet(a,b)));
+            for(var job:jobs) job.get(15,java.util.concurrent.TimeUnit.SECONDS);
+        }
+        assertThat(farms.findByMemberId(a).orElseThrow().getPoints()).isEqualTo(10);
+        assertThat(farms.findByMemberId(b).orElseThrow().getPoints()).isEqualTo(10);
+        friendService.greet(b,a);
+        assertThat(farms.findByMemberId(a).orElseThrow().getPoints()).isEqualTo(20);
+        assertThat(friendService.news(b).news()).hasSize(1);
+        friendService.remove(a,b); befriend(a,b); friendService.greet(a,b);
+        assertThat(farms.findByMemberId(a).orElseThrow().getPoints()).isEqualTo(20);
+        assertThat(friendService.state(a).friends().getFirst().greeted()).isTrue();
+        friendService.read(b,friendService.news(b).serverTime());
+        assertThat(friendService.status(b).unread()).isFalse();
+    }
+    @Test void friendUnavailableTargetDoesNotRevokeTheVisitorsSessionAndResetIsAtKoreanNine() throws Exception {
+        var a=friendMember("접속가");var b=friendMember("접속나");befriend(a,b);
+        var token=clientAccounts.issueSession(a);
+        var state=friendService.state(a);
+        assertThat(state.nextResetAt().atZone(java.time.ZoneId.of("Asia/Seoul")).getHour()).isEqualTo(9);
+        assertThat(state.nextResetAt()).isAfter(state.serverTime());
+        jdbc.update("update mb_member set active=false where member_id=?",b);
+        assertThat(friendService.state(a).friends()).hasSize(1);
+        assertThat(friendService.state(a).friends().getFirst().available()).isFalse();
+        mvc.perform(get("/api/client/friends/"+b+"/farm").header("Authorization","Bearer "+token)).andExpect(status().isNotFound());
+        mvc.perform(get("/api/client/me").header("Authorization","Bearer "+token)).andExpect(status().isOk());
+        friendService.remove(a,b);
+        assertThat(friendService.state(a).friends()).isEmpty();
+        jdbc.update("update mb_member set active=true where member_id=?",b);
+        befriend(a,b);
+        var toy=careItem("toys","friend_boundary_toy",1,0);grantToy(farms.findByMemberId(a).orElseThrow().getId(),toy);
+        var gift=UUID.randomUUID();friendService.send(a,b,toy,gift);friendService.collect(b,gift);
+        var boundary=Instant.parse("2026-12-10T00:00:00Z"); // Korea 09:00.
+        jdbc.update("update gm_friend_gift set collected_dtm=? where friend_gift_id=?",boundary.minusNanos(1000),gift);
+        assertThat(friendMapper.giftLoad(b,boundary.minusNanos(1000))).isEqualTo(1);
+        assertThat(friendMapper.giftLoad(b,boundary)).isZero();
+        jdbc.update("update gm_friend_gift set collected_dtm=? where friend_gift_id=?",boundary,gift);
+        assertThat(friendMapper.giftLoad(b,boundary)).isEqualTo(1);
+    }
+    @Test void friendCapIsThirtyEvenWhenLastTwoRequestsAreAcceptedConcurrently() throws Exception {
+        var target=friendMember("정원");
+        for(int i=0;i<29;i++) befriend(target,friendMember("정원"+i));
+        var a=friendMember("경합가"); var b=friendMember("경합나");
+        friendService.request(a,friendService.state(target).code()); friendService.request(b,friendService.state(target).code());
+        try(var pool=java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var jobs=List.of(a,b).stream().map(id->pool.submit(()->{try{friendService.respond(target,id,true);return true;}catch(org.springframework.web.server.ResponseStatusException e){return false;}})).toList();
+            int successes=0; for(var job:jobs) if(job.get(20,java.util.concurrent.TimeUnit.SECONDS)) successes++;
+            assertThat(successes).isEqualTo(1);
+        }
+        assertThat(friendService.state(target).friends()).hasSize(30);
+        assertThatThrownBy(()->friendService.request(friendMember("초과"),friendService.state(target).code())).hasMessageContaining("30명");
+    }
+    @Test void friendPetUsesExistingHeartAndOnlyOneAnimalPerFarmWithoutOwnerReward() {
+        var f=careFixture(); var visitor=friendMember("돌봄친구"); var second=friendMember("다른돌봄친구");
+        befriend(visitor,f.member()); befriend(second,f.member());
+        var toy=careItem("toys","friend_pet_toy",9,0); grantToy(f.farm(),toy); care.act(f.member(),f.owned(),"toy",toy);
+        care.act(f.member(),f.owned(),"pet",null);
+        assertThatThrownBy(()->friendService.pet(visitor,f.member(),f.owned())).hasMessageContaining("하트 말풍선");
+        assertThat(friendMapper.done(visitor,f.member(),java.time.LocalDate.now(java.time.ZoneOffset.UTC),"PET")).isFalse();
+        jdbc.update("update gm_farm_animal set intimacy=0,last_pet_dtm=null where farm_animal_id=?",f.owned());
+        var after=friendService.pet(visitor,f.member(),f.owned());
+        assertThat(after.petted()).isTrue(); assertThat(ownedAnimals.findById(f.owned()).orElseThrow().getIntimacy()).isEqualTo(1);
+        assertThat(farms.findByMemberId(visitor).orElseThrow().getPoints()).isEqualTo(10);
+        assertThat(farms.findByMemberId(f.member()).orElseThrow().getPoints()).isEqualTo(10); // Only the earlier owner pet.
+        assertThatThrownBy(()->friendService.pet(visitor,f.member(),f.owned())).hasMessageContaining("이미 쓰다듬");
+        assertThatThrownBy(()->friendService.pet(second,f.member(),f.owned())).hasMessageContaining("하트 말풍선");
+        jdbc.update("update gm_farm_animal set last_pet_dtm=null,fullness=90 where farm_animal_id=?",f.owned());
+        assertThatThrownBy(()->friendService.pet(second,f.member(),f.owned())).hasMessageContaining("하트 말풍선");
+        jdbc.update("update gm_farm_animal set fullness=100 where farm_animal_id=?",f.owned());
+        friendService.pet(second,f.member(),f.owned());
+        assertThat(ownedAnimals.findById(f.owned()).orElseThrow().getIntimacy()).isEqualTo(2);
+        friendService.remove(visitor,f.member()); befriend(visitor,f.member());
+        assertThatThrownBy(()->friendService.pet(visitor,f.member(),f.owned())).hasMessageContaining("이미 쓰다듬");
+        assertThatThrownBy(()->friendService.pet(visitor,f.member(),UUID.randomUUID())).hasMessageContaining("이미 쓰다듬");
+    }
+    @Test void friendGiftsConsumeImmediatelyAreIdempotentAndExcludeEquippedStock() {
+        var f=careFixture(); var recipient=friendMember("선물친구"); var other=friendMember("선물다른친구");
+        befriend(f.member(),recipient); befriend(f.member(),other);
+        var toy=careItem("toys","friend_gift_toy",3,0); grantToy(f.farm(),toy); care.act(f.member(),f.owned(),"toy",toy);
+        assertThat(friendService.toys(f.member())).isEmpty();
+        assertThatThrownBy(()->friendService.send(f.member(),recipient,toy,UUID.randomUUID())).hasMessageContaining("사용하지 않는");
+        care.act(f.member(),f.owned(),"toy",null); var request=UUID.randomUUID();
+        friendService.send(f.member(),recipient,toy,request);
+        assertThat(tileInventory.findByFarmIdAndWorldAssetId(f.farm(),toy)).isEmpty();
+        friendService.send(f.member(),recipient,toy,request);
+        assertThat(friendService.status(recipient).gifts()).hasSize(1);
+        assertThatThrownBy(()->friendService.collect(other,request)).hasMessageContaining("선물을 찾을");
+        assertThatThrownBy(()->friendService.send(f.member(),recipient,toy,UUID.randomUUID())).hasMessageContaining("오늘 이 친구");
+        grantToy(f.farm(),toy); friendService.send(f.member(),other,toy,UUID.randomUUID());
+        friendService.collect(recipient,request); friendService.collect(recipient,request);
+        assertThat(tileInventory.findByFarmIdAndWorldAssetId(farms.findByMemberId(recipient).orElseThrow().getId(),toy).orElseThrow().getQuantity()).isEqualTo(1);
+        assertThat(friendService.status(recipient).gifts()).isEmpty();
+    }
+    @Test void friendGiftCapIncludesOldPendingAndTodayCollectedAndSerializesConcurrentSenders() throws Exception {
+        var recipient=friendMember("수신자"); var toy=careItem("toys","friend_cap_toy",1,0); var senders=new ArrayList<UUID>();
+        for(int i=0;i<7;i++){var m=friendMember("발신자"+i);senders.add(m);befriend(m,recipient);grantToy(farms.findByMemberId(m).orElseThrow().getId(),toy);}
+        var yesterday=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.DAYS).minusSeconds(1);
+        var oldGift=UUID.randomUUID(); friendService.send(senders.getFirst(),recipient,toy,oldGift);
+        jdbc.update("update gm_friend_gift set reg_dtm=? where friend_gift_id=?",yesterday,oldGift);
+        try(var pool=java.util.concurrent.Executors.newFixedThreadPool(4)) {
+            var jobs=senders.subList(1,7).stream().map(m->pool.submit(()->{try{friendService.send(m,recipient,toy,UUID.randomUUID());return true;}catch(org.springframework.web.server.ResponseStatusException e){return false;}})).toList();
+            int success=0;for(var job:jobs)if(job.get(20,java.util.concurrent.TimeUnit.SECONDS))success++;
+            assertThat(success).isEqualTo(4);
+        }
+        assertThat(friendService.status(recipient).gifts()).hasSize(5);
+        friendService.collect(recipient,oldGift);
+        assertThat(friendMapper.giftLoad(recipient,Instant.now())).isEqualTo(5);
+        assertThat(friendService.status(recipient).gifts()).hasSize(4);
+        var blocked=senders.stream().filter(m->!friendMapper.done(m,recipient,java.time.LocalDate.now(java.time.ZoneOffset.UTC),"GIFT")).findFirst().orElseThrow();
+        assertThatThrownBy(()->friendService.send(blocked,recipient,toy,UUID.randomUUID())).hasMessageContaining("가득");
+        assertThat(friendService.state(blocked).friends().getFirst().giftFull()).isTrue();
+        assertThat(tileInventory.findByFarmIdAndWorldAssetId(farms.findByMemberId(blocked).orElseThrow().getId(),toy)).isPresent();
+        jdbc.update("update gm_friend_gift set collected_dtm=? where friend_gift_id=?",yesterday,oldGift);
+        assertThat(friendMapper.giftLoad(recipient,Instant.now())).isEqualTo(4);
+        friendService.send(blocked,recipient,toy,UUID.randomUUID());
+        assertThat(friendService.status(recipient).gifts()).hasSize(5);
+    }
+    @Test void friendTransferAndGreetingRollBackIfNewsCannotBeInserted() {
+        var a=friendMember("롤백가"); var b=friendMember("롤백나"); befriend(a,b);
+        var toy=careItem("toys","friend_rollback_toy",1,0); var farm=farms.findByMemberId(a).orElseThrow().getId(); grantToy(farm,toy);
+        jdbc.execute("alter table mb_friend_news add constraint chk_friend_news_test_guard check(amount<0)");
+        try {
+            assertThatThrownBy(()->friendService.greet(a,b)).isInstanceOf(Exception.class);
+            assertThat(farms.findByMemberId(a).orElseThrow().getPoints()).isZero(); assertThat(farms.findByMemberId(b).orElseThrow().getPoints()).isZero();
+            assertThatThrownBy(()->friendService.send(a,b,toy,UUID.randomUUID())).isInstanceOf(Exception.class);
+            assertThat(tileInventory.findByFarmIdAndWorldAssetId(farm,toy).orElseThrow().getQuantity()).isEqualTo(1);
+            assertThat(friendService.status(b).gifts()).isEmpty();
+            assertThat(jdbc.queryForObject("select count(*) from mb_friend_daily",Integer.class)).isZero();
+        } finally {jdbc.execute("alter table mb_friend_news drop constraint chk_friend_news_test_guard");}
+    }
+    @Test void friendNewsExpiresAtThirtyDaysButPendingGiftSurvivesAndReadDoesNotHideLaterActivity() {
+        var a=friendMember("소식가");var b=friendMember("소식나");befriend(a,b);
+        var toy=careItem("toys","friend_old_toy",1,0); grantToy(farms.findByMemberId(a).orElseThrow().getId(),toy);
+        var gift=UUID.randomUUID();friendService.send(a,b,toy,gift);
+        var old=Instant.now().minusSeconds(31*86400L);
+        jdbc.update("update gm_friend_gift set reg_dtm=?",old); jdbc.update("update mb_friend_news set reg_dtm=?",old);
+        var through=friendService.news(b).serverTime(); friendService.greet(a,b); friendService.read(b,through);
+        assertThat(friendService.status(b).unread()).isTrue();
+        friendMapper.cleanup(Instant.now());
+        assertThat(friendService.news(b).news()).hasSize(1); assertThat(friendService.status(b).gifts()).hasSize(1);
+        friendService.collect(b,gift);assertThat(friendService.status(b).gifts()).isEmpty();
+    }
+    @Test void friendWithdrawalPreservesOtherPeoplesGiftsAndRollsBackAnonymizationOnFailure() {
+        var f=careFixture();var b=friendMember("남을친구");befriend(f.member(),b);
+        var toy=careItem("toys","friend_withdraw_toy",1,0);grantToy(f.farm(),toy);
+        var gift=UUID.randomUUID();friendService.send(f.member(),b,toy,gift);friendService.greet(f.member(),b);
+        jdbc.execute("create table friend_withdraw_guard(farm_id uuid references gm_farm(farm_id))");
+        try {
+            jdbc.update("insert into friend_withdraw_guard values(?)",f.farm());
+            assertThatThrownBy(()->withdrawalService.withdraw(f.member(),"회원탈퇴")).isInstanceOf(Exception.class);
+            assertThat(friendMapper.gift(gift).orElseThrow().senderId()).isEqualTo(f.member());
+            assertThat(friendService.state(b).friends()).hasSize(1);assertThat(friendService.news(b).news()).allMatch(n->n.actorId().equals(f.member()));
+        } finally {jdbc.execute("drop table friend_withdraw_guard");}
+        withdrawalService.withdraw(f.member(),"회원탈퇴");
+        assertThat(friendMapper.gift(gift).orElseThrow().senderId()).isNull();
+        assertThat(friendService.status(b).gifts().getFirst().sender()).isEqualTo("탈퇴한 사용자");
+        assertThat(friendService.news(b).news()).allMatch(n->n.actorId()==null);
+        assertThat(friendService.state(b).friends()).isEmpty(); assertThat(farms.findByMemberId(b).orElseThrow().getPoints()).isEqualTo(10);
+        assertThat(friendMapper.giftLoad(b,Instant.now())).isEqualTo(1);
+        var fresh=clientAccounts.googleLogin(googleUser("care-owner","care@example.com",true));clientAccounts.createFarm(fresh,Map.of("name","새농장"));
+        assertThat(fresh).isNotEqualTo(f.member());assertThat(friendService.state(fresh).friends()).isEmpty();assertThat(friendService.news(fresh).news()).isEmpty();
+        assertThat(friendService.status(fresh).gifts()).isEmpty();
+        friendService.collect(b,gift);
+        assertThat(tileInventory.findByFarmIdAndWorldAssetId(farms.findByMemberId(b).orElseThrow().getId(),toy)).isPresent();
+        withdrawalService.withdraw(b,"회원탈퇴");assertThat(friendMapper.gift(gift)).isEmpty();assertThat(worldAssets.findById(toy)).isPresent();
     }
 
     private record CareFixture(UUID member,UUID farm,UUID animal,UUID owned,String token) {}

@@ -22,6 +22,8 @@ let adjustment;
 let clientAuth;
 let decorationToPlace = null;
 let farmEditing = false;
+let visitingFriend = null;
+let pendingFriendMenu = false;
 if (process.platform === 'win32') app.setAppUserModelId('com.tinydays.desktop');
 const devURL = !app.isPackaged && process.env.VITE_DEV_SERVER_URL;
 const webPreferences = {
@@ -218,13 +220,13 @@ else {
         });
         tray = createSystemTray({openDashboard, openFarm, hideFarm, quit: () => app.quit()});
         ipcMain.handle('auth:request', async (event, operation, payload) => {
-            if (!trusted(event, dashboard) && !(['basket-visit', 'basket-collect', 'basket-open', 'gift-visit', 'gift-collect', 'floor', 'tiles', 'decorations', 'decoration-image', 'place-decoration', 'move-decoration', 'remove-decoration', 'owned-animals', 'owned-animal-image', 'animal-care', 'care-item-image', 'care-shop', 'buy-care-item'].includes(operation) && trusted(event, farm))) return {
+            if (!trusted(event, dashboard) && !(['friend-status', 'friend-collect', 'friend-visit', 'friend-pet', 'basket-visit', 'basket-collect', 'basket-open', 'gift-visit', 'gift-collect', 'floor', 'tiles', 'decorations', 'decoration-image', 'place-decoration', 'move-decoration', 'remove-decoration', 'owned-animals', 'owned-animal-image', 'animal-care', 'care-item-image', 'care-shop', 'buy-care-item'].includes(operation) && trusted(event, farm))) return {
                 ok: false,
                 message: '허용되지 않은 요청입니다.'
             };
             try {
                 const data = await clientAuth.handle(operation, payload || {});
-                if (['redeem-coupon', 'walk-start', 'animal-care', 'buy-care-item', 'basket-collect', 'basket-open'].includes(operation)) {
+                if (['friend-greet', 'friend-send', 'friend-collect', 'friend-pet', 'redeem-coupon', 'walk-start', 'animal-care', 'buy-care-item', 'basket-collect', 'basket-open'].includes(operation)) {
                     for (const target of [farm, dashboard]) if (target && !target.isDestroyed()) {
                         // Farm feeding applies the returned animal snapshot directly.
                         if (operation === 'animal-care' && payload?.action === 'feed'
@@ -240,6 +242,7 @@ else {
                     if (dashboard && !dashboard.isDestroyed()) dashboard.webContents.send('inventory:changed');
                 }
                 if (operation === 'logout' || operation === 'withdraw-account') {
+                    visitingFriend = null;
                     decorationToPlace = null;
                     farmEditing = false;
                     if (farm && !farm.isDestroyed()) farm.close();
@@ -254,6 +257,8 @@ else {
             const state = await clientAuth.handle('decorations');
             const item = state.items.find(item => item.id === id && item.active && item.hasImage && BigInt(item.available) > 0n);
             if (!item) return false;
+            visitingFriend = null;
+            farm?.webContents.send('farm:visit-changed', null);
             if (await openFarm() === false || !farm || farm.isDestroyed()) return false;
             decorationToPlace = id;
             farm.webContents.send('farm:decoration-placement');
@@ -284,7 +289,39 @@ else {
             return saveFarmLayout();
         });
         ipcMain.handle('farm:open', (event) => {
-            if (trusted(event, dashboard)) return openFarm();
+            if (trusted(event, dashboard)) {
+                visitingFriend = null;
+                farm?.webContents.send('farm:visit-changed', null);
+                return openFarm();
+            }
+        });
+        ipcMain.handle('farm:visit', async (event, id) => {
+            if (!trusted(event, dashboard)) return false;
+            await clientAuth.handle('friend-visit', {id});
+            visitingFriend = id;
+            decorationToPlace = null;
+            farmEditing = false;
+            if (await openFarm() === false) { visitingFriend = null; return false; }
+            farm?.webContents.send('farm:visit-changed', id);
+            return true;
+        });
+        ipcMain.handle('farm:get-visit', event => trusted(event, farm) ? visitingFriend : null);
+        ipcMain.handle('farm:return-home', event => {
+            if (!trusted(event, farm)) return;
+            visitingFriend = null;
+            farm.webContents.send('farm:visit-changed', null);
+        });
+        ipcMain.handle('dashboard:friends', async event => {
+            if (!trusted(event, farm)) return;
+            pendingFriendMenu = true;
+            await openDashboard();
+            dashboard?.webContents.send('dashboard:friends');
+        });
+        ipcMain.handle('dashboard:pending-friends', event => {
+            if (!trusted(event, dashboard)) return false;
+            const pending = pendingFriendMenu;
+            pendingFriendMenu = false;
+            return pending;
         });
         ipcMain.handle('farm:hide', (event) => {
             if (trusted(event, dashboard) || trusted(event, farm)) {

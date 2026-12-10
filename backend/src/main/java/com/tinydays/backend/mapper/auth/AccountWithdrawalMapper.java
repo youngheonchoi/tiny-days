@@ -18,6 +18,17 @@ public class AccountWithdrawalMapper {
         return jdbc.update("delete from gm_shelter_visitor_day where member_id=?", memberId);
     }
 
+    public void deleteFriendData(UUID memberId) {
+        // Gifts already transferred belong to the recipient. Retain their receipts and limits.
+        jdbc.update("update gm_friend_gift set sender_id=null where sender_id=?", memberId);
+        jdbc.update("update mb_friend_news set actor_id=null,animal_name=null where actor_id=?", memberId);
+        jdbc.update("delete from mb_friend_news where recipient_id=?", memberId);
+        jdbc.update("delete from gm_friend_gift where recipient_id=?", memberId);
+        jdbc.update("delete from mb_friend_daily where actor_id=? or target_id=?", memberId,memberId);
+        jdbc.update("delete from mb_friend_pair where member_a=? or member_b=?", memberId,memberId);
+        jdbc.update("delete from mb_friend_code where member_id=?", memberId);
+    }
+
     public int deleteIntakeDays(UUID memberId) {
         return jdbc.update("delete from gm_shelter_intake_day where member_id=?", memberId);
     }

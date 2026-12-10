@@ -9,10 +9,31 @@ import FarmDecorations from './FarmDecorations';
 import FarmAnimals from './FarmAnimals';
 import FarmBaskets from './FarmBaskets';
 import type {FloorTile} from './FarmFloor';
+import FriendFarm from './FriendFarm';
+import FriendGifts from './FriendGifts';
+import {useFriendStatus} from '../api/friends';
 
 type AdjustMode = 'move' | 'left' | 'right';
 
 export default function Farm() {
+    const [visit, setVisit] = useState<string | null | undefined>(window.desktop ? undefined : new URLSearchParams(location.search).get('friend'));
+    useEffect(() => {
+        let disposed = false, changed = false;
+        const unsubscribe = window.desktop?.onFarmVisit(id => {changed=true; setVisit(id);});
+        window.desktop?.getFarmVisit().then(id => {if(!disposed && !changed) setVisit(id);}).catch(()=>{if(!disposed) setVisit(null);});
+        return () => {disposed=true; unsubscribe?.();};
+    }, []);
+    if (visit === undefined) return null;
+    if (visit) return <FriendFarm key={visit} id={visit} onHome={()=>{
+        if(window.desktop) void window.desktop.returnHome();
+        else { history.replaceState(null,'','/?view=farm'); setVisit(null); }
+    }}/>;
+    return <OwnFarm/>;
+}
+
+function OwnFarm() {
+    const social = useFriendStatus();
+    const [basketVisible, setBasketVisible] = useState(false);
     const host = useRef<HTMLDivElement>(null);
     const activePointer = useRef<number | null>(null);
     const [adjusting, setAdjusting] = useState(false);
@@ -154,12 +175,14 @@ export default function Farm() {
         <FarmDecorations controlHost={decorationControl} disabled={adjusting}
                          floorHeight={floor?.imageDataUrl ? floor.frameHeight || 0 : 0}/>
         <FarmAnimals controlHost={feedControl} floorHeight={floor?.imageDataUrl ? floor.frameHeight || 0 : 0}/>
-        <FarmBaskets floorHeight={floor?.imageDataUrl ? floor.frameHeight || 0 : 0}/>
+        <FarmBaskets onDrop={setBasketVisible} floorHeight={floor?.imageDataUrl ? floor.frameHeight || 0 : 0}/>
+        <FriendGifts social={social} basketVisible={basketVisible} floorHeight={floor?.imageDataUrl ? floor.frameHeight || 0 : 0}/>
         <aside className="farm-menu" aria-label="농장 메뉴" data-farm-control
                onPointerEnter={enableControl} onPointerLeave={leaveControl} onFocusCapture={enableControl}>
             <div className="farm-menu-slot" ref={setFeedControl}/>
             <div className="farm-menu-slot" ref={setDecorationControl}/>
             <button type="button" title="대시보드 열기" onClick={() => window.desktop?.openDashboard()}>메뉴</button>
+            <button type="button" title="친구 메뉴 열기" onClick={()=>{if(window.desktop) void window.desktop.openFriends(); else location.href='/?menu=friends';}}>친구 {social.status?.unread && <span className="friend-dot" aria-label="새 소식"/>}</button>
         </aside>
         {handle('left', '왼쪽 끝으로 농장 너비 조절', 'farm-resize farm-resize-left')}
         {handle('right', '오른쪽 끝으로 농장 너비 조절', 'farm-resize farm-resize-right')}

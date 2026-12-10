@@ -20,6 +20,21 @@ contextBridge.exposeInMainWorld('desktop', {
     endFarmAdjust: () => ipcRenderer.invoke('farm:adjust-end'),
     nudgeFarm: (mode, delta) => ipcRenderer.invoke('farm:nudge', mode, delta),
     openFarm: () => ipcRenderer.invoke('farm:open'),
+    visitFarm: (id) => ipcRenderer.invoke('farm:visit', id),
+    getFarmVisit: () => ipcRenderer.invoke('farm:get-visit'),
+    returnHome: () => ipcRenderer.invoke('farm:return-home'),
+    openFriends: () => ipcRenderer.invoke('dashboard:friends'),
+    onOpenFriends: (callback) => {
+        const listener = () => callback();
+        ipcRenderer.on('dashboard:friends', listener);
+        ipcRenderer.invoke('dashboard:pending-friends').then(pending => {if (pending) callback();});
+        return () => ipcRenderer.removeListener('dashboard:friends', listener);
+    },
+    onFarmVisit: (callback) => {
+        const listener = (_event, id) => callback(id);
+        ipcRenderer.on('farm:visit-changed', listener);
+        return () => ipcRenderer.removeListener('farm:visit-changed', listener);
+    },
     hideFarm: () => ipcRenderer.invoke('farm:hide'),
     startDecorationPlacement: (id) => ipcRenderer.invoke('farm:place-decoration', id),
     getPendingDecoration: () => ipcRenderer.invoke('farm:pending-decoration'),

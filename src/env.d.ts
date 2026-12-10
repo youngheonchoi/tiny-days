@@ -18,6 +18,12 @@ interface Window {
         endFarmAdjust(): Promise<boolean>;
         nudgeFarm(mode: 'move' | 'left' | 'right', delta: number): Promise<boolean>;
         openFarm(): Promise<void>;
+        visitFarm(id: string): Promise<boolean>;
+        getFarmVisit(): Promise<string | null>;
+        returnHome(): Promise<void>;
+        openFriends(): Promise<void>;
+        onOpenFriends(callback: () => void): () => void;
+        onFarmVisit(callback: (id: string | null) => void): () => void;
         hideFarm(): Promise<void>;
         startDecorationPlacement(id: string): Promise<boolean>;
         getPendingDecoration(): Promise<string | null>;

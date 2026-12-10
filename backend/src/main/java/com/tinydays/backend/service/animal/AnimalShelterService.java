@@ -126,7 +126,7 @@ public class AnimalShelterService {
 
     public Preview ownedPreview(UUID memberId, UUID ownedId) {
         var farm = farms.findByMemberId(memberId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-        var entry = owned.findById(ownedId).filter(animal -> !animal.isSheltered() && animal.getFarmId().equals(farm.getId()))
+        var entry = owned.findById(ownedId).filter(animal -> !animal.isSheltered() && farm.getId().equals(animal.getFarmId()))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "보유한 동물을 찾을 수 없어요."));
         return previewAsset(entry.getAnimalId());
     }

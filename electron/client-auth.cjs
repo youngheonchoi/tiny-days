@@ -87,6 +87,13 @@ async function createClientAuth({
     }
 
     async function handle(operation, payload = {}) {
+        if (operation.startsWith('friend-') || operation === 'friends') {
+            const {friendRoute} = require('./friend-routes.cjs');
+            const route = friendRoute(operation, payload);
+            const result = await api(route.path, route.body, true);
+            if (['friend-greet', 'friend-pet', 'friend-collect'].includes(operation)) await state().catch(() => {});
+            return result;
+        }
         if (operation === 'redeem-coupon') {
             if (typeof payload.code !== 'string' || !/^[A-Za-z0-9_-]{4,40}$/.test(payload.code.trim()))
                 throw new Error('쿠폰번호는 영문·숫자·밑줄·하이픈 4~40자로 입력해주세요.');

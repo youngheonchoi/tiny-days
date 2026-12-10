@@ -23,6 +23,8 @@ import DashboardBoard from './DashboardBoard';
 import AnimalStatusSummary from './AnimalStatusSummary';
 import AccountOverview from './AccountOverview';
 import MenuTitle from './MenuTitle';
+import Friends from './Friends';
+import {useFriendStatus} from '../api/friends';
 
 type Weather = { mode: 'none' | 'rain' | 'snow'; observedAt: string | null; nextRefreshAt: string };
 
@@ -35,7 +37,7 @@ function bannerForTime() {
     return nightBanner;
 }
 
-const menus = ['대시보드', '내 동물', '가방', '상점', '동물병원', '산책', '동물 보호소', '도감'] as const;
+const menus = ['대시보드', '내 동물', '가방', '상점', '동물병원', '산책', '동물 보호소', '도감', '친구'] as const;
 export default function Dashboard({
                                       profile,
                                       onWithdrawn,
@@ -55,8 +57,10 @@ export default function Dashboard({
     loginDisabled: boolean;
     loginFeedback: ReactNode
 }) {
-    const [selectedMenu, setMenu] = useState<string>('대시보드');
+    const [selectedMenu, setMenu] = useState<string>(new URLSearchParams(location.search).get('menu') === 'friends' ? '친구' : '대시보드');
     const hasFarm = Boolean(profile?.authenticated && profile.farmName);
+    const social = useFriendStatus(hasFarm);
+    useEffect(() => window.desktop?.onOpenFriends(() => setMenu('친구')), []);
     const menu = hasFarm ? selectedMenu : '대시보드';
     const [pendingToy, setPendingToy] = useState<string | null>(null);
     useEffect(() => {
@@ -164,7 +168,7 @@ export default function Dashboard({
             </div>
             <nav aria-label="주 메뉴">{menus.map(item => <button key={item}
                                                               className={menu === item ? 'nav-item active' : 'nav-item'}
-                                                              onClick={() => selectMenu(item)}>{item}</button>)}</nav>
+                                                              onClick={() => selectMenu(item)}>{item}{item === '친구' && social.status?.unread && <span className="friend-dot" aria-label="새 소식"/>}</button>)}</nav>
             <footer className="sidebar-legal"><LegalLinks sidebar/></footer>
         </aside>
         <main className="main">
@@ -181,7 +185,7 @@ export default function Dashboard({
                     <article className="dashboard-coming-soon"><p>준비중...</p></article>
                 </div>
                 <AnimalStatusSummary hasFarm={!!profile?.authenticated && !!profile.farmName}/>
-            </> : menu === '내 정보' ? <AccountOverview onWithdrawn={onWithdrawn}/> : menu === '동물병원' ?
+            </> : menu === '친구' ? <Friends/> : menu === '내 정보' ? <AccountOverview onWithdrawn={onWithdrawn}/> : menu === '동물병원' ?
                     <OwnedAnimals hospital/> : menu === '산책' ? <AnimalWalks/> : menu === '상점' ?
                             <CareShop/> : menu === '가방' ? <FarmTileInventory onEquipToy={id => {
                                 setPendingToy(id);
