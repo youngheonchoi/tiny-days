@@ -2259,6 +2259,127 @@ class AdminIntegrationTests {
         jdbc.update("update mb_member_session set expires_dtm=? where member_id=?",Instant.now().minusSeconds(1),f.member());
         mvc.perform(get("/api/client/farm/walks").header("Authorization","Bearer "+f.token())).andExpect(status().isUnauthorized());
     }
+    @Test void earlyWalkReturnIsScopedIdempotentAndGrantsNothing() throws Exception {
+        var f=careFixture(); var toy=careItem("toys","early_return",3,0); var place=walkPlace(toy,100); var request=UUID.randomUUID();
+        var end=care.startWalk(f.member(),f.owned(),place,request).animals().getFirst().walkEndsAt();
+        var body="{\"id\":\""+f.owned()+"\",\"endsAt\":\""+end+"\"}";
+        mvc.perform(post("/api/client/farm/walks/return").contentType("application/json").content(body)).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/client/farm/walks/return").header("Authorization","Bearer "+f.token()).contentType("application/json").content("{}"))
+            .andExpect(status().isBadRequest());
+        var other=clientAccounts.googleLogin(googleUser("early-other","early-other@example.com",true));
+        clientAccounts.createFarm(other,Map.of("name","이웃농장"));
+        assertThatThrownBy(()->care.returnWalk(other,f.owned(),end)).hasMessageContaining("찾을 수 없어요");
+        mvc.perform(post("/api/client/farm/walks/return").header("Authorization","Bearer "+f.token()).contentType("application/json").content(body))
+            .andExpect(status().isOk());
+        var animal=care.returnWalk(f.member(),f.owned(),end).animals().getFirst();
+        assertThat(animal.walkEndsAt()).isNull();
+        assertThat(animal.fullness()).isEqualTo(100); assertThat(animal.intimacy()).isZero();
+        assertThat(walkMapper.request(request).orElseThrow().completed()).isTrue();
+        assertThat(walkMapper.request(request).orElseThrow().rewardItemId()).isNull();
+        assertThat(walkMapper.request(request).orElseThrow().experienceReward()).isZero();
+        assertThat(farms.findById(f.farm()).orElseThrow().getExperiencePoints()).isZero();
+        assertThat(tileInventory.findByFarmIdAndWorldAssetId(f.farm(),toy)).isEmpty();
+        var next=care.startWalk(f.member(),f.owned(),place,UUID.randomUUID()).animals().getFirst().walkEndsAt();
+        assertThat(care.returnWalk(f.member(),f.owned(),end).animals().getFirst().walkEndsAt().toEpochMilli()).isEqualTo(next.toEpochMilli());
+        jdbc.update("update mb_member_session set expires_dtm=? where member_id=?",Instant.now().minusSeconds(1),f.member());
+        mvc.perform(post("/api/client/farm/walks/return").header("Authorization","Bearer "+f.token()).contentType("application/json").content(body)).andExpect(status().isUnauthorized());
+    }
+    @Test void failedEarlyWalkReturnRollsBackAndCompletedWalksKeepTheirNormalReward() {
+        var f=careFixture(); var toy=careItem("toys","early_rollback",3,0); var place=walkPlace(toy,100); var request=UUID.randomUUID();
+        var end=care.startWalk(f.member(),f.owned(),place,request).animals().getFirst().walkEndsAt();
+        jdbc.execute("alter table gm_farm_animal add constraint early_return_guard check(walk_end_dtm is not null)");
+        try {
+            assertThatThrownBy(()->care.returnWalk(f.member(),f.owned(),end)).isInstanceOf(Exception.class);
+            assertThat(ownedAnimals.findById(f.owned()).orElseThrow().getWalkEndsAt()).isNotNull();
+            assertThat(walkMapper.request(request).orElseThrow().completed()).isFalse();
+            assertThat(walkMapper.request(request).orElseThrow().rewardItemId()).isEqualTo(toy);
+        } finally { jdbc.execute("alter table gm_farm_animal drop constraint early_return_guard"); }
+        returnWalk(f.owned(),request);
+        var animal=care.returnWalk(f.member(),f.owned(),end).animals().getFirst();
+        assertThat(animal.walkEndsAt()).isNull(); assertThat(animal.intimacy()).isEqualTo(5);
+        care.returnWalk(f.member(),f.owned(),end);
+        assertThat(tileInventory.findByFarmIdAndWorldAssetId(f.farm(),toy).orElseThrow().getQuantity()).isEqualTo(1);
+    }
+    @Test void withdrawalDeletesEarlyReturnHistory() {
+        var f=careFixture(); var toy=careItem("toys","early_withdraw",3,0); var place=walkPlace(toy,100); var request=UUID.randomUUID();
+        var end=care.startWalk(f.member(),f.owned(),place,request).animals().getFirst().walkEndsAt();
+        care.returnWalk(f.member(),f.owned(),end);
+        withdrawalService.withdraw(f.member(),"회원탈퇴");
+        assertThat(walkMapper.request(request)).isEmpty();
+        assertThat(ownedAnimals.findById(f.owned())).isEmpty();
+        assertThat(walkMapper.place(place).active()).isTrue();
+    }
+    private MockMultipartFile walkThumbnail() throws Exception {
+        var image=new java.awt.image.BufferedImage(640,360,java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        var bytes=new java.io.ByteArrayOutputStream(); javax.imageio.ImageIO.write(image,"png",bytes);
+        return new MockMultipartFile("file","walk.png","image/png",bytes.toByteArray());
+    }
+    @Test void walkThumbnailsValidateUploadReplaceRollbackAndRemainSharedOnWithdrawal() throws Exception {
+        var f=careFixture(); var toy=careItem("toys","walk_thumbnail",3,0); var place=walkPlace(toy,0);
+        mvc.perform(multipart("/admin/walks/"+place+"/thumbnail").file(walkThumbnail()).with(user(LOGIN).roles("ADMIN")).param("version","0"))
+            .andExpect(status().isForbidden());
+        mvc.perform(multipart("/admin/walks/"+place+"/thumbnail").file(png()).with(user(LOGIN).roles("ADMIN")).with(csrf()).param("version","0"))
+            .andExpect(flash().attribute("error",containsString("640 × 360px")));
+        assertThat(walkMapper.place(place).hasThumbnail()).isFalse();
+        mvc.perform(get("/admin/walks/"+place).with(user(LOGIN).roles("ADMIN")))
+            .andExpect(status().isOk()).andExpect(content().string(containsString("640 × 360px")));
+        mvc.perform(multipart("/admin/walks/"+place+"/thumbnail").file(walkThumbnail()).with(user(LOGIN).roles("ADMIN")).with(csrf()).param("version","0"))
+            .andExpect(status().is3xxRedirection()).andExpect(flash().attribute("message","썸네일을 저장했습니다."));
+        String original=walkMapper.thumbnailKey(place);
+        assertThat(original).startsWith("walks/"+place+"/");
+        assertThat(walkMapper.place(place).hasThumbnail()).isTrue();
+        when(storage.read(original)).thenReturn(walkThumbnail().getBytes());
+        mvc.perform(get("/api/client/farm/walks/places/"+place+"/thumbnail")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/client/farm/walks/places/"+place+"/thumbnail").header("Authorization","Bearer "+f.token()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.image").value(org.hamcrest.Matchers.startsWith("data:image/png;base64,")));
+        mvc.perform(get("/admin/walks/"+place+"/thumbnail").with(user(LOGIN).roles("ADMIN")))
+            .andExpect(status().isOk()).andExpect(content().contentType("image/png"));
+        assertThatThrownBy(()->walkPlaces.thumbnail(place,0,walkThumbnail())).hasMessageContaining("다른 창");
+        doThrow(new StorageException()).when(storage).upload(anyString(),any(byte[].class));
+        assertThatThrownBy(()->walkPlaces.thumbnail(place,1,walkThumbnail())).isInstanceOf(StorageException.class);
+        assertThat(walkMapper.thumbnailKey(place)).isEqualTo(original);
+        assertThat(walkMapper.place(place).version()).isEqualTo(1);
+        verify(storage,never()).delete(original);
+        doNothing().when(storage).upload(anyString(),any(byte[].class));
+        walkPlaces.thumbnail(place,1,walkThumbnail());
+        verify(storage).delete(original);
+        String replacement=walkMapper.thumbnailKey(place);
+        withdrawalService.withdraw(f.member(),"회원탈퇴");
+        assertThat(walkMapper.thumbnailKey(place)).isEqualTo(replacement);
+        verify(storage,never()).delete(replacement);
+        walkPlaces.removeThumbnail(place,2);
+        verify(storage).delete(replacement);
+        assertThat(walkMapper.place(place).hasThumbnail()).isFalse();
+    }
+    @Test void walkExperienceIsAdminConfiguredFrozenAtDepartureAndCanBeZero() throws Exception {
+        var f=careFixture(); var toy=careItem("toys","walk_exp",3,0); var place=walkPlace(toy,0);
+        assertThat(walkMapper.place(place).experienceReward()).isEqualTo(100);
+        mvc.perform(get("/admin/walks/new").with(user(LOGIN).roles("ADMIN")))
+            .andExpect(status().isOk()).andExpect(content().string(containsString("name=\"experienceReward\"")));
+        for(var invalid:List.of("-1","1000001","1.5","")) {
+            mvc.perform(post("/admin/walks/"+place).with(user(LOGIN).roles("ADMIN")).with(csrf())
+                .param("name","꽃길").param("dropChance","0").param("version","0").param("experienceReward",invalid))
+                .andExpect(status().isOk()).andExpect(content().string(containsString("0~1000000 사이 정수")));
+        }
+        mvc.perform(post("/admin/walks/"+place).with(user(LOGIN).roles("ADMIN")).with(csrf())
+            .param("name","꽃길").param("active","true").param("dropChance","0").param("version","0").param("experienceReward","1500"))
+            .andExpect(status().is3xxRedirection());
+        mvc.perform(get("/admin/walks/"+place).with(user(LOGIN).roles("ADMIN")))
+            .andExpect(status().isOk()).andExpect(content().string(containsString("value=\"1500\"")));
+        mvc.perform(get("/admin/walks").with(user(LOGIN).roles("ADMIN")))
+            .andExpect(status().isOk()).andExpect(content().string(containsString("1500 EXP")));
+        mvc.perform(get("/api/client/farm/walks").header("Authorization","Bearer "+f.token()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.places[0].experienceReward").value(1500));
+        var request=UUID.randomUUID(); care.startWalk(f.member(),f.owned(),place,request);
+        assertThat(farms.findById(f.farm()).orElseThrow().getExperiencePoints()).isZero();
+        walkPlaces.save(place,Map.of("name","꽃길","active","true","dropChance","0","version","1","experienceReward","0"));
+        assertThat(walkMapper.request(request).orElseThrow().experienceReward()).isEqualTo(1500);
+        returnWalk(f.owned(),request); care.walks(f.member()); care.walks(f.member());
+        var farm=farms.findById(f.farm()).orElseThrow();
+        assertThat(farm.getExperiencePoints()).isEqualTo(1500); assertThat(farm.getGrade()).isEqualTo(FarmGrade.SPROUT);
+        var next=UUID.randomUUID(); care.startWalk(f.member(),f.owned(),place,next); returnWalk(f.owned(),next); care.walks(f.member());
+        assertThat(farms.findById(f.farm()).orElseThrow().getExperiencePoints()).isEqualTo(1500);
+    }
     @Test void walksUseOnlyTheChosenPlacesToysAndSettleStatsAndRewardOnce() {
         var f=careFixture(); var toy=careItem("toys","walk_reward",3,0); var excluded=careItem("toys","walk_excluded",3,0);
         var place=walkPlace(toy,100); var request=UUID.randomUUID();
@@ -2304,6 +2425,7 @@ class AdminIntegrationTests {
         try {
             assertThatThrownBy(()->care.walks(f.member())).isInstanceOf(Exception.class);
             assertThat(walkMapper.request(request).orElseThrow().completed()).isFalse();
+            assertThat(farms.findById(f.farm()).orElseThrow().getExperiencePoints()).isZero();
             var animal=ownedAnimals.findById(f.owned()).orElseThrow();
             assertThat(animal.getFullness()).isEqualTo(100); assertThat(animal.getIntimacy()).isZero();
             assertThat(animal.getWalkEndsAt()).isNotNull();
@@ -2424,6 +2546,8 @@ class AdminIntegrationTests {
         assertThat(walkMapper.request(request)).isEmpty();
         assertThat(walkMapper.place(place).active()).isTrue(); assertThat(walkMapper.rewards(place)).hasSize(1);
         assertThat(walkMapper.place(place).durationMinutes()).isEqualTo(15);
+        assertThat(walkMapper.place(place).experienceReward()).isEqualTo(100);
+        assertThat(jdbc.queryForObject("select experience_reward from gm_animal_walk where farm_animal_id=?",Integer.class,neighbor.getId())).isEqualTo(100);
         assertThat(ownedAnimals.findById(neighbor.getId()).orElseThrow().getWalkEndsAt()).isNotNull();
         assertThat(ownedAnimals.findById(sheltered.getId()).orElseThrow().getFarmId()).isNull();
         assertThat(jdbc.queryForObject("select walk_intimacy_gain from gm_farm_animal where farm_animal_id=?",Integer.class,neighbor.getId())).isEqualTo(5);
@@ -2433,6 +2557,7 @@ class AdminIntegrationTests {
         assertThat(walkMapper.place(place).intimacyGain()).isEqualTo(5);
         UUID fresh=clientAccounts.googleLogin(googleUser("care-owner","care@example.com",true));
         assertThat(fresh).isNotEqualTo(f.member()); assertThat(care.walks(fresh).results()).isEmpty();
+        assertThat(farms.findByMemberId(fresh)).isEmpty();
     }
 
     @Test void concurrentWalkStartsAndReturnsCannotDuplicateTheTripOrToy() throws Exception {
@@ -2450,6 +2575,7 @@ class AdminIntegrationTests {
         } finally { pool.shutdownNow(); }
         assertThat(tileInventory.findByFarmIdAndWorldAssetId(f.farm(),toy).orElseThrow().getQuantity()).isEqualTo(1);
         assertThat(ownedAnimals.findById(f.owned()).orElseThrow().getIntimacy()).isEqualTo(5);
+        assertThat(farms.findById(f.farm()).orElseThrow().getExperiencePoints()).isEqualTo(100);
     }
     @Test void releasingAnAlreadyReturnedAnimalSettlesItsToyBeforeSheltering() {
         var f=careFixture(); var toy=careItem("toys","walk_release",3,0); var place=walkPlace(toy,100); var request=UUID.randomUUID();

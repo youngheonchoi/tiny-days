@@ -6,11 +6,25 @@ import AnimalCard from './AnimalCard';
 import {AnimalStats} from './AnimalActions';
 import Toast from './Toast';
 
-type Place = {id: string; name: string; description: string; dropChance: number; fullnessCost: number; intimacyGain: number; durationMinutes: number};
+type Place = {id: string; name: string; description: string; dropChance: number; fullnessCost: number; intimacyGain: number; durationMinutes: number; experienceReward: number; hasThumbnail: boolean; version: number};
 type WalkState = {
     serverTime: string; places: Place[]; animals: CareAnimal[];
-    results: {id: string; animalName: string; placeName: string; returnsAt: string; toyName: string | null}[];
 };
+
+function WalkThumbnail({place, onError}: {place: Place; onError: (message: string) => void}) {
+    const [image, setImage] = useState<string | null>(null);
+    useEffect(() => {
+        let alive = true;
+        setImage(null);
+        if (place.hasThumbnail) void auth<{image: string}>('walk-thumbnail', {id: place.id})
+            .then(value => { if (alive) setImage(value.image); })
+            .catch(() => { if (alive) onError('산책 썸네일을 불러오지 못했어요. 다시 확인해주세요.'); });
+        return () => { alive = false; };
+    }, [place, onError]);
+    return <span className="walk-place-thumbnail" aria-hidden="true">
+        {image && <img src={image} alt=""/>}
+    </span>;
+}
 
 export default function AnimalWalks() {
     const [data, setData] = useState<WalkState | null>(null);
@@ -33,7 +47,10 @@ export default function AnimalWalks() {
         const current = ++generation.current;
         try {
             const value = await auth<WalkState>('walk-state');
-            if (alive.current && current === generation.current) { receive(value); setError(''); }
+            if (alive.current && current === generation.current) {
+                receive(value); setError('');
+                window.dispatchEvent(new Event('profile-refresh'));
+            }
         } catch (e) {
             if (alive.current && current === generation.current) setError((e as Error).message);
         } finally {
@@ -68,6 +85,20 @@ export default function AnimalWalks() {
 
     const place = data?.places.find(p => p.id === placeId) ?? data?.places[0];
     const now = data ? Date.parse(data.serverTime) + Math.max(0, tick - receivedAt.current) : 0;
+    async function returnEarly(animal: CareAnimal) {
+        if (!animal.walkEndsAt || lock.current) return;
+        lock.current = true; generation.current++; setBusy(true); setError(''); setMessage('');
+        try {
+            const value = await auth<WalkState>('walk-return', {id: animal.ownedAnimalId, endsAt: animal.walkEndsAt});
+            if (alive.current) receive(value);
+            window.dispatchEvent(new Event('care-changed'));
+        } catch (e) {
+            if (alive.current) setError((e as Error).message);
+        } finally {
+            lock.current = false;
+            if (alive.current) { setBusy(false); setLoading(false); }
+        }
+    }
     async function start(animal: CareAnimal) {
         if (!place || lock.current) return;
         lock.current = true; generation.current++; setBusy(true); setError(''); setMessage('');
@@ -98,8 +129,15 @@ export default function AnimalWalks() {
                     <button type="button" className="walk-place-card" aria-pressed={place.id === p.id}
                             disabled={busy} onClick={() => setPlaceId(p.id)}>
                         <strong>{p.name}</strong>
-                        {p.description && <span>{p.description}</span>}
-                        <small>산책 {p.durationMinutes}분<br/>포만감 −{p.fullnessCost}%p · 친밀도 +{p.intimacyGain}%p<br/>장난감 발견 확률 {p.dropChance}%</small>
+                        <WalkThumbnail place={p} onError={setError}/>
+                        {p.description && <span className="walk-place-description">{p.description}</span>}
+                        <span className="walk-place-details">
+                            <span><span>산책 시간</span><b>{p.durationMinutes}분</b></span>
+                            <span><span>포만감</span><b>−{p.fullnessCost}%p</b></span>
+                            <span><span>친밀도</span><b>+{p.intimacyGain}%p</b></span>
+                            <span><span>완료 경험치</span><b>{p.experienceReward} EXP</b></span>
+                            <span><span>장난감 발견 확률</span><b>{p.dropChance}%</b></span>
+                        </span>
                     </button>
                 </li>)}
             </ul> : <p className="shop-empty">산책할 장소를 준비 중이에요.</p>}
@@ -109,20 +147,14 @@ export default function AnimalWalks() {
                 const minutes = animal.walkEndsAt ? Math.max(0, Math.ceil((Date.parse(animal.walkEndsAt) - now) / 60000)) : 0;
                 return <AnimalCard key={animal.ownedAnimalId} animal={animal} imageId={animal.ownedAnimalId} owned showDescription={false}>
                     <AnimalStats animal={animal}/>
-                    <button type="button" className="secondary" disabled={busy || !place || !!animal.walkEndsAt || animal.fullness < 30 || animal.health < 100}
-                            onClick={() => void start(animal)}>
+                    <button type="button" className="secondary" disabled={busy || (!animal.walkEndsAt && (!place || animal.fullness < 30 || animal.health < 100))}
+                            title={animal.walkEndsAt ? '누르면 보상 없이 바로 돌아와요.' : undefined}
+                            aria-label={animal.walkEndsAt ? `${animal.name} 산책 중 · ${minutes}분 남음 · 보상 없이 돌아오기` : undefined}
+                            onClick={() => void (animal.walkEndsAt ? returnEarly(animal) : start(animal))}>
                         {animal.walkEndsAt ? minutes ? `산책 중 · ${minutes}분 남음` : '돌아오는 중…' : '산책 보내기'}
                     </button>
                 </AnimalCard>;
             })}</ul>
-            {!!data.results.length && <section className="walk-results" aria-label="최근 산책 이야기">
-                <h2>산책 이야기</h2>
-                <ul>{data.results.map(result => <li key={result.id}>
-                    <p><strong>{result.animalName}</strong> · {result.placeName}</p>
-                    <p>{result.toyName ? `${result.toyName} 장난감을 발견했어요! 가방에 보관했어요.` : '즐겁게 한 바퀴 걷고 돌아왔어요.'}</p>
-                    <time dateTime={result.returnsAt}>{new Date(result.returnsAt).toLocaleString('ko-KR')}</time>
-                </li>)}</ul>
-            </section>}
         </>}
     </section>;
 }

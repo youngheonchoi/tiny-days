@@ -154,9 +154,8 @@ export default function Friends() {
             </article>)}
         </div>}
         {choice && <Dialog title={choice.kind==='gift'?'장난감 선물하기':'친구 삭제'} busy={busy} close={()=>setChoice(null)}>
-            {choice.kind==='gift' ? <><p><strong>{choice.friend.farmName} 농장</strong>에 장난감 1개를 보내요.<br/>보내는 즉시 내 가방에서 빠져요.</p>
-                <label htmlFor="friend-toy">사용하지 않는 장난감</label><select id="friend-toy" value={toy} disabled={busy} onChange={e=>{setToy(e.target.value); requestId.current=crypto.randomUUID();}}>{toys.map(t=><option key={t.id} value={t.id}>{t.name} · {t.available}개</option>)}</select>
-                {toys.length===0 && <p>선물할 수 있는 장난감이 없어요.</p>}
+            {choice.kind==='gift' ? <><p>장난감을 보내요.</p>
+                <select id="friend-toy" aria-label="선물할 장난감" value={toy} disabled={busy} onChange={e=>{setToy(e.target.value); requestId.current=crypto.randomUUID();}}>{toys.map(t=><option key={t.id} value={t.id}>{t.name} · {t.available}개</option>)}</select>
             </> : <p><strong>{choice.friend.farmName} 농장</strong>과 친구를 끊을까요?</p>}
             <Toast message={error}/>
             <div className="withdraw-actions"><button className="secondary" disabled={busy} onClick={()=>setChoice(null)}>취소</button><button className="primary" disabled={busy || (choice.kind==='gift' && (!toy || Boolean(state?.friends.find(f=>f.id===choice.friend.id)?.giftFull) || Boolean(state?.friends.find(f=>f.id===choice.friend.id)?.gifted)))} onClick={()=>void run(async()=>{

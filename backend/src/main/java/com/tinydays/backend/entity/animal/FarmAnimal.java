@@ -64,6 +64,13 @@ public class FarmAnimal {
     protected FarmAnimal() {
     }
 
+    public void returnEarly(Instant now) {
+        walkEndsAt = null;
+        walkFullnessCost = null;
+        walkIntimacyGain = null;
+        checkedAt = now;
+    }
+
     @Column(nullable = false)
     private boolean sheltered;
 

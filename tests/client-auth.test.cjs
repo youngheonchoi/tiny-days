@@ -50,6 +50,16 @@ test('walk bridge validates animal place and idempotency IDs and keeps reward se
   assert.deepEqual(calls[2],{route:'/api/client/farm/walks',method:'POST',body:payload});
   for (const key of ['id','placeId','requestId']) await assert.rejects(auth.handle('walk-start',{...payload,[key]:'../other'}));
   assert.equal(calls.length,3);
+  const returning={id:attemptId,endsAt:'2026-12-11T12:00:00Z'};
+  await auth.handle('walk-return',{...returning,rewardItemId:attemptId});
+  assert.deepEqual(calls[3],{route:'/api/client/farm/walks/return',method:'POST',body:returning});
+  for(const invalid of [{...returning,id:'../other'},{...returning,endsAt:'bad'},{id:attemptId}])
+   await assert.rejects(auth.handle('walk-return',invalid));
+  assert.equal(calls.length,4);
+  await auth.handle('walk-thumbnail',{id:attemptId});
+  assert.equal(calls[4].route,'/api/client/farm/walks/places/'+attemptId+'/thumbnail');
+  await assert.rejects(auth.handle('walk-thumbnail',{id:'../other'}));
+  assert.equal(calls.length,5);
  } finally {fs.rmSync(directory,{recursive:true,force:true});}
 });
 

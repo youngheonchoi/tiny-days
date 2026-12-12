@@ -1,5 +1,9 @@
 # Project instructions
 
+## Commit messages
+
+- Follow the existing `type : 한글 요약` format (for example, `feat : 산책 완료 경험치 추가`). Put exactly one space on each side of `:`.
+
 ## UI feedback
 
 - Use the farm name as the user's public nickname in friend UI, dialogs, action labels and farm visits. Do not address a friend using the member nickname (such as the default `농장주`). Display `{farmName} 농장` consistently.

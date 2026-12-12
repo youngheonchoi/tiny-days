@@ -47,7 +47,7 @@ public class S3AnimalAssetStorage implements AnimalAssetStorage {
     }
 
     private void validateKey(String key) {
-        if (key == null || !key.matches("(?:animals|world/(?:structure|map_tile|toy))/[a-f0-9-]{36}/[a-f0-9-]{36}\\.png"))
+        if (key == null || !key.matches("(?:animals|walks|world/(?:structure|map_tile|toy))/[a-f0-9-]{36}/[a-f0-9-]{36}\\.png"))
             throw new IllegalArgumentException("올바르지 않은 파일 경로입니다.");
     }
 

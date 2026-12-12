@@ -91,6 +91,7 @@ public class AnimalCareService {
         for (var walk : walks.due(farm.getId(), now)) {
             // Caller holds the member lock; stats, inventory and receipt commit together.
             if (walks.complete(walk.id(), now) != 1) continue;
+            if (walk.experienceReward() > 0) farm.earnExperience(walk.experienceReward());
             if (walk.rewardItemId() != null) {
                 var stock = inventory.findByFarmIdAndWorldAssetId(farm.getId(), walk.rewardItemId());
                 if (stock.isPresent()) stock.get().addOne();
@@ -133,8 +134,21 @@ public class AnimalCareService {
             for (var reward : rewards) { roll -= reward.weight(); if (roll < 0) { toy=reward.itemId(); break; } }
         }
         e.startWalk(now,place.fullnessCost(),place.intimacyGain(),place.durationMinutes());
-        walks.start(requestId, farm.getId(), id, placeId, toy, now, e.getWalkEndsAt());
+        walks.start(requestId, farm.getId(), id, placeId, toy, now, e.getWalkEndsAt(), place.experienceReward());
         owned.flush();
+        return walks(memberId);
+    }
+
+    public WalkState returnWalk(UUID memberId, UUID id, Instant expectedEnd) {
+        var farm = lock(memberId);
+        var now = Instant.now();
+        var e = entry(farm, advance(farm, now), id);
+        // A retry for an earlier walk must never recall a newly started walk.
+        if (e.isWalking(now) && e.getWalkEndsAt().toEpochMilli() == expectedEnd.toEpochMilli()) {
+            if (walks.returnEarly(farm.getId(), id, now) != 1) throw conflict("산책 상태를 다시 확인해주세요.");
+            e.returnEarly(now);
+            owned.flush();
+        }
         return walks(memberId);
     }
 

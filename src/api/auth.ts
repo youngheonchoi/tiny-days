@@ -12,7 +12,7 @@ export type AuthOperation =
         'friends' | 'friend-status' | 'friend-toys' | 'friend-news' | 'friend-read' | 'friend-request' |
         'friend-accept' | 'friend-decline' | 'friend-remove' | 'friend-greet' | 'friend-send' | 'friend-collect' | 'friend-visit' | 'friend-pet' |
         'redeem-coupon' |
-        'walk-state' | 'walk-start' | 'care-equipment' |
+        'walk-state' | 'walk-start' | 'walk-return' | 'walk-thumbnail' | 'care-equipment' |
         'signup' | 'policies' | 'open-policy' |
         'basket-visit' | 'basket-collect' | 'basket-open' | 'gift-visit'
         | 'gift-collect'
@@ -117,7 +117,9 @@ async function webAuth(operation: AuthOperation, payload: Record<string, string>
     if (operation === 'board-post') return request('/posts/' + encodeURIComponent(payload.id));
     if (operation === 'basket-visit') return request('/farm/baskets/visit', {}, true);
     if (operation === 'walk-state') return request('/farm/walks', undefined, true);
+    if (operation === 'walk-thumbnail') return request('/farm/walks/places/' + encodeURIComponent(payload.id) + '/thumbnail', undefined, true);
     if (operation === 'walk-start') return request('/farm/walks', {id: payload.id, placeId: payload.placeId, requestId: payload.requestId}, true);
+    if (operation === 'walk-return') return request('/farm/walks/return', {id: payload.id, endsAt: payload.endsAt}, true);
     if (operation === 'care-equipment') return request('/farm/animals/equipment', undefined, true);
     if (operation === 'basket-collect' || operation === 'basket-open') return request('/farm/baskets/' + encodeURIComponent(payload.id) + (operation === 'basket-open' ? '/open' : '/collect'), {}, true);
     if (operation === 'gift-visit') return request('/farm/gifts/visit', {}, true);

@@ -125,6 +125,15 @@ async function createClientAuth({
         }
         if (operation === 'basket-visit') return api('farm/baskets/visit', {}, true);
         if (operation === 'walk-state') return api('farm/walks', undefined, true);
+        if (operation === 'walk-thumbnail') {
+            if (typeof payload.id !== 'string' || !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(payload.id)) throw new Error('산책 장소를 확인해주세요.');
+            return api('farm/walks/places/' + payload.id + '/thumbnail', undefined, true);
+        }
+        if (operation === 'walk-return') {
+            if (typeof payload.id !== 'string' || !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(payload.id)
+                || typeof payload.endsAt !== 'string' || !Number.isFinite(Date.parse(payload.endsAt))) throw new Error('돌아올 동물을 선택해주세요.');
+            return api('farm/walks/return', {id: payload.id, endsAt: payload.endsAt}, true);
+        }
         if (operation === 'care-equipment') return api('farm/animals/equipment', undefined, true);
         if (operation === 'walk-start') {
             const uuid = value => typeof value === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(value);

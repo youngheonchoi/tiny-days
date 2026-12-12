@@ -37,7 +37,11 @@ function bannerForTime() {
     return nightBanner;
 }
 
-const menus = ['대시보드', '내 동물', '가방', '상점', '동물병원', '산책', '동물 보호소', '도감', '친구'] as const;
+const menuGroups = [
+    ['대시보드'],
+    ['내 동물', '가방', '도감', '친구'],
+    ['동물병원', '산책', '상점', '동물 보호소'],
+] as const;
 export default function Dashboard({
                                       profile,
                                       onWithdrawn,
@@ -166,9 +170,12 @@ export default function Dashboard({
                     <button className="text-button account-logout" onClick={onLogout}>로그아웃</button>
                 </div>}
             </div>
-            <nav aria-label="주 메뉴">{menus.map(item => <button key={item}
-                                                              className={menu === item ? 'nav-item active' : 'nav-item'}
-                                                              onClick={() => selectMenu(item)}>{item}{item === '친구' && social.status?.unread && <span className="friend-dot" aria-label="새 소식"/>}</button>)}</nav>
+            <nav aria-label="주 메뉴">{menuGroups.map(group => <div className="nav-group" key={group[0]}>
+                {group.map(item => <button key={item}
+                    className={menu === item ? 'nav-item active' : 'nav-item'}
+                    aria-current={menu === item ? 'page' : undefined}
+                    onClick={() => selectMenu(item)}>{item}{item === '친구' && social.status?.unread && <span className="friend-dot" aria-label="새 소식"/>}</button>)}
+            </div>)}</nav>
             <footer className="sidebar-legal"><LegalLinks sidebar/></footer>
         </aside>
         <main className="main">
