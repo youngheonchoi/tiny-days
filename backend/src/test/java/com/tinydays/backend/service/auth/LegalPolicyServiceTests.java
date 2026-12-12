@@ -8,6 +8,11 @@ class LegalPolicyServiceTests {
     @Test void bundledPoliciesAllowSignupWithoutActivation() throws Exception {
         var policies = new LegalPolicyService();
         assertThat(policies.metadata().get("registrationEnabled")).isEqualTo(true);
+        assertThat(policies.metadata().get("draft")).isEqualTo(false);
+        for (String page : new String[]{"privacy", "terms"}) {
+            assertThat(policies.content(page)).contains("tiny.days.service@gmail.com", "2026년 12월 12일")
+                    .doesNotContain("[확정 필요", "[공개 전 확정]", "공개 본문에 포함하지 않음");
+        }
         policies.validate(LegalPolicyService.VERSION, LegalPolicyService.VERSION, true, true);
     }
     @Test void draftStatusDoesNotBlockSignup() {

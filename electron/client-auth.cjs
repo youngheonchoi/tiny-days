@@ -103,7 +103,7 @@ async function createClientAuth({
         }
         if (operation === 'open-policy') {
             if (!['privacy', 'terms', 'contact'].includes(payload.page)) throw new Error('문서를 확인해주세요.');
-            const url = payload.page === 'contact' ? 'mailto:okerryplatform@gmail.com' : new URL(base.pathname.replace(/api\/client\/$/, payload.page), base.origin).href;
+            const url = payload.page === 'contact' ? 'mailto:tiny.days.service@gmail.com' : new URL(base.pathname.replace(/api\/client\/$/, payload.page), base.origin).href;
             await openExternal(url);
             return null;
         }

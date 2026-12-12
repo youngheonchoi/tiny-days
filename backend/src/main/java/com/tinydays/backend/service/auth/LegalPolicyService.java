@@ -9,7 +9,7 @@ import java.util.Map;
 
 @Service
 public class LegalPolicyService {
-    public static final String VERSION = "2026-12-08.1";
+    public static final String VERSION = "2026-12-12.1";
     private final Map<String, String> pages;
     @org.springframework.beans.factory.annotation.Autowired
     public LegalPolicyService() throws java.io.IOException {

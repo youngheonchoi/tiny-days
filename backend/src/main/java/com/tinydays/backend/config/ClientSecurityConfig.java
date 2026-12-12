@@ -19,6 +19,7 @@ import java.util.*;
 
 @Configuration
 public class ClientSecurityConfig {
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(ClientSecurityConfig.class);
     public static final String ATTEMPT = "tinyDaysLoginAttempt";
 
     @Bean
@@ -58,6 +59,8 @@ public class ClientSecurityConfig {
                         login.completeGoogle(id, user);
                         res.sendRedirect(req.getContextPath() + "/auth/result?success");
                     } catch (RuntimeException exception) {
+                        LOG.warn("Google login failed: stage=account_handoff reason={} session_present={} attempt_present={}",
+                                OAuthFailureDiagnostics.reason(exception), session != null, id != null);
                         if (id != null) login.fail(id);
                         res.sendRedirect(req.getContextPath() + "/auth/result?error");
                     } finally {
@@ -66,6 +69,9 @@ public class ClientSecurityConfig {
                     }
                 }).failureHandler((req, res, ex) -> {
                     var session = req.getSession(false);
+                    LOG.warn("Google login failed: stage=oauth_callback reason={} session_present={} attempt_present={}",
+                            OAuthFailureDiagnostics.reason(ex), session != null,
+                            session != null && session.getAttribute(ATTEMPT) instanceof UUID);
                     if (session != null) {
                         Object id = session.getAttribute(ATTEMPT);
                         if (id instanceof UUID uuid) login.fail(uuid);

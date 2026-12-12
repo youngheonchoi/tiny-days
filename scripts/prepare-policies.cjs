@@ -3,11 +3,12 @@ const fs = require('node:fs');
 const path = require('node:path');
 const root = path.resolve(__dirname, '..');
 const target = path.join(root, 'backend/src/main/resources/policies');
-fs.mkdirSync(target, {recursive: true});
 const inline = text => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
+    .replace(/\[([^\]]+)\]\(((?:https:\/\/|mailto:)[^\s)]+)\)/g, '<a href="$2">$1</a>')
     .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/`([^`]+)`/g, '<code>$1</code>');
-for (const [kind, file] of [['privacy', 'privacy-policy-draft.md'], ['terms', 'terms-of-service-draft.md']]) {
-    const lines = fs.readFileSync(path.join(root, 'docs', file), 'utf8').replaceAll('\r\n', '\n').split('\n---\n')[0].split('\n');
+
+function renderPolicy(source) {
+    const lines = source.replaceAll('\r\n', '\n').split('\n---\n')[0].split('\n');
     const output = [], table = [];
     function flush() {
         if (!table.length) return;
@@ -25,5 +26,17 @@ for (const [kind, file] of [['privacy', 'privacy-policy-draft.md'], ['terms', 't
         output.push(line.startsWith('## ') ? '<h2>' + inline(line.slice(3)) + '</h2>' : '<p>' + inline(line) + '</p>');
     }
     flush();
-    fs.writeFileSync(path.join(target, kind + '.html'), output.join('\n') + '\n');
+    return output.join('\n') + '\n';
 }
+
+if (require.main === module) {
+    fs.mkdirSync(target, {recursive: true});
+    for (const [kind, file] of [['privacy', 'privacy-policy-draft.md'], ['terms', 'terms-of-service-draft.md']]) {
+        const rendered = renderPolicy(fs.readFileSync(path.join(root, 'docs', file), 'utf8'));
+        if (process.argv.includes('--publish') && /\[확정 필요|\[공개 전 확정\]/.test(rendered))
+            throw new Error(`Unresolved policy fields: ${file}`);
+        fs.writeFileSync(path.join(target, kind + '.html'), rendered);
+    }
+}
+
+module.exports = {renderPolicy};

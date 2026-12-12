@@ -9,7 +9,7 @@ Tiny Days는 React·Phaser 화면을 Electron으로 실행하는 데스크톱 �
 - 아래 명령은 PowerShell에서 실행한다. 빌드 중에는 소스 파일을 수정하거나 다른 빌드를 동시에 실행하지 않는다.
 - 이전 `release/win-unpacked`에서 실행한 앱은 트레이 메뉴의 **종료**로 닫는다. 창의 X 버튼은 앱을 트레이로 숨길 수 있다.
 
-## 로컬용 설치 파일 만들기
+## 운영용 설치 파일 만들기
 
 프로젝트 루트로 이동하고, 처음 빌드하거나 의존성이 바뀌었다면 잠금 파일 기준으로 설치한다.
 
@@ -34,11 +34,11 @@ npm run dist:win
 
 터미널에 오류가 없고 명령이 정상 종료됐는지 확인한다. `Verified … packaged files and app entry point.` 메시지는 내부 파일 검사를 통과했다는 뜻이며, 설치 후 실제 실행 확인도 필요하다.
 
-현재 버전 `0.1.0`의 결과물은 다음과 같다. 버전을 변경하면 설치 파일 이름도 바뀐다.
+현재 버전 `0.1.1`의 결과물은 다음과 같다. 버전을 변경하면 설치 파일 이름도 바뀐다.
 
 ```text
 release/
-├─ Tiny Days Setup 0.1.0.exe  # 사용자에게 전달할 설치 파일
+├─ Tiny Days Setup 0.1.1.exe  # 사용자에게 전달할 설치 파일
 ├─ win-unpacked/             # 설치 없이 실행·확인할 수 있는 앱 전체
 │  ├─ Tiny Days.exe
 │  ├─ resources/app.asar
@@ -48,9 +48,9 @@ release/
 
 ## API 주소와 백엔드 실행
 
-Electron의 기본 API 주소는 `http://localhost:8080/api/client`다. 현재 설정으로 빌드하면 로컬 백엔드용 설치 파일이 생성된다. `localhost`는 앱을 실행한 PC 자신을 의미한다.
+패키징한 Electron 앱의 기본 API는 `https://tinydays.party/api/client`다. `npm run dist:win`으로 Windows x64 설치본을 만들면 운영 서버에 연결한다. `electron/runtime-config.cjs`에서 공개 주소를 관리하고 `electron/main.cjs`가 `app.isPackaged`로 선택한다.
 
-로그인과 농장 데이터 사용 시에는 같은 PC에서 Spring Boot 백엔드를 실행해야 한다. 백엔드를 빌드 과정에서 실행할 필요는 없다. DB·저장소·구글 로그인 설정과 JDK 21 준비는 [백엔드 실행 문서](../../backend/README.md)를 따른다. 설정을 준비한 별도 PowerShell에서 실행한다.
+패키징하지 않은 로컬 개발 실행은 `http://localhost:8080/api/client`를 사용한다. 이 경우에만 같은 PC의 Spring 백엔드가 필요하다. 백엔드를 EXE 빌드 과정에서 실행할 필요는 없다. 로컬 DB·저장소·Google 로그인 설정과 JDK 21 준비는 [백엔드 실행 문서](../../backend/README.md)를 따른다. 로컬 실행은 설정을 준비한 별도 PowerShell에서 진행한다.
 
 ```powershell
 Set-Location D:\cyh\tiny-days\backend
@@ -62,15 +62,15 @@ $env:SPRING_PROFILES_ACTIVE = 'local'
 
 `TINY_DAYS_API_BASE_URL`은 Electron **실행 시** 읽는 환경 변수다. 빌드 터미널에서 이 값을 지정해도 설치 파일의 기본 주소로 저장되지 않는다. 별도 값이 설정돼 있다면 실행 시 기본 로컬 주소보다 우선한다. `VITE_API_BASE_URL`은 브라우저용 설정이므로 Electron API 주소 설정과 구분한다.
 
-운영 배포 시에는 앱의 기본 연결 주소 또는 배포 환경 설정을 운영 HTTPS 주소로 준비하고, 백엔드·구글 로그인 콜백도 운영 도메인에 맞춰 설정해야 한다. 비밀키와 DB 비밀번호는 백엔드에서 관리한다.
+운영 주소를 변경하면 runtime-config·CSP와 백엔드·Google 로그인 콜백을 함께 확인하고 다시 패키징한다. 비밀 키와 DB 비밀번호는 백엔드에서 관리한다. 소개 페이지 다운로드에 넣는 방법은 [배포 명령 가이드](../deploy/commands.md)를 따른다.
 
 ## 설치와 실행 확인
 
-1. `Tiny Days Setup 0.1.0.exe`를 실행한다.
+1. `Tiny Days Setup 0.1.1.exe`를 실행한다.
 2. 설치 위치를 선택한다. 빌드 출력과 섞이지 않도록 프로젝트의 `release` 밖에 설치하는 것을 권장한다.
 3. 선택한 위치에 `Tiny Days.exe`, `resources`와 실행에 필요한 파일이 설치된다.
 4. 바탕화면·시작 메뉴의 바로가기 또는 설치 폴더의 `Tiny Days.exe`로 실행한다.
-5. 대시보드 표시, 로컬 백엔드 연결, 구글 로그인, 농장 열기를 확인한다.
+5. 대시보드 표시, 운영 백엔드 연결, Google 로그인, 농장 열기를 확인한다. 로컬 서버를 대상으로 테스트하려면 실행 시 `TINY_DAYS_API_BASE_URL`로 명시한다.
 6. 앱을 완전히 닫을 때는 트레이 메뉴에서 **종료**를 선택한다.
 
 현재 설치 파일은 코드 서명이 설정되어 있지 않다. 공개 배포를 준비할 때 게시자·서명과 업데이트 배포를 별도로 구성한다.

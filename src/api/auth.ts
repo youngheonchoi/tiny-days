@@ -100,7 +100,7 @@ async function webAuth(operation: AuthOperation, payload: Record<string, string>
     if (operation === 'redeem-coupon') return request('/me/coupons', {code: payload.code}, true);
     if (operation === 'open-policy') {
         if (!['privacy', 'terms', 'contact'].includes(payload.page)) throw new Error('문서를 확인해주세요.');
-        const url = payload.page === 'contact' ? 'mailto:okerryplatform@gmail.com' : base.replace(/\/api\/client$/, '/' + payload.page);
+        const url = payload.page === 'contact' ? 'mailto:tiny.days.service@gmail.com' : base.replace(/\/api\/client$/, '/' + payload.page);
         window.open(url, '_blank', 'noopener,noreferrer');
         return null;
     }

@@ -91,7 +91,7 @@ test('signup holds native proof privately, submits explicit declarations and sav
   assert.equal(complete.profile.authenticated,true);assert.ok(!JSON.stringify(complete).includes(token));
   assert.equal(fs.existsSync(path.join(directory,'client-session.enc')),true);
   await auth.handle('open-policy',{page:'privacy'});await auth.handle('open-policy',{page:'contact'});
-  assert.equal(opened[1],'http://localhost:8080/privacy');assert.equal(opened[2],'mailto:okerryplatform@gmail.com');
+  assert.equal(opened[1],'http://localhost:8080/privacy');assert.equal(opened[2],'mailto:tiny.days.service@gmail.com');
   await assert.rejects(auth.handle('open-policy',{page:'https://evil.example/'}));assert.equal(opened.length,3);
  } finally {fs.rmSync(directory,{recursive:true,force:true});}
 });

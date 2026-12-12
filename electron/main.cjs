@@ -4,6 +4,7 @@ const {pathToFileURL} = require('node:url');
 const fs = require('node:fs');
 const {safeStorage, shell} = require('electron');
 const {createClientAuth} = require('./client-auth.cjs');
+const {resolveClientApiBaseURL} = require('./runtime-config.cjs');
 const {createSystemTray} = require('./tray.cjs');
 const {boundsForArea, adjustBounds, preferenceFromBounds, createLayoutStore} = require('./farm-layout.cjs');
 
@@ -196,6 +197,7 @@ else {
         });
         layoutStore = createLayoutStore(app.getPath('userData'));
         clientAuth = await createClientAuth({
+            baseURL: resolveClientApiBaseURL(app.isPackaged),
             directory: app.getPath('userData'),
             safeStorage,
             openExternal: url => shell.openExternal(url),

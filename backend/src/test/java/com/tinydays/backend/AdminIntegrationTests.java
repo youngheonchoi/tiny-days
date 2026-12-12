@@ -270,12 +270,13 @@ class AdminIntegrationTests {
     @Test void websiteIsPublicWhileAdminAndClientDataRemainProtected() throws Exception {
         for (String page : List.of("privacy", "terms")) {
             mvc.perform(get("/" + page)).andExpect(status().isOk()).andExpect(view().name("website/policy"))
-                .andExpect(content().string(containsString("공개 준비 중인 초안")))
-                .andExpect(content().string(containsString("okerryplatform@gmail.com")));
+                .andExpect(content().string(org.hamcrest.Matchers.not(containsString("공개 준비 중인 초안"))))
+                .andExpect(content().string(org.hamcrest.Matchers.not(containsString("[확정 필요"))))
+                .andExpect(content().string(containsString("tiny.days.service@gmail.com")));
         }
         mvc.perform(get("/api/client/policies")).andExpect(status().isOk())
             .andExpect(jsonPath("$.registrationEnabled").value(true))
-            .andExpect(jsonPath("$.draft").value(true));
+            .andExpect(jsonPath("$.draft").value(false));
         mvc.perform(get("/")).andExpect(status().isOk()).andExpect(view().name("website/index"))
             .andExpect(content().string(containsString("당신의 바탕화면에")))
             .andExpect(content().string(containsString("/website/website.css")))
